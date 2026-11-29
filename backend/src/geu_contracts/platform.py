@@ -1,6 +1,6 @@
-"""Seams 2 and 3: the backbone (Yug) — identity, assignments, submissions, the review gate.
+"""Seams 2 and 3: the backbone — identity, assignments, submissions, the teacher review gate.
 
-Grades live in exactly one of three states. Only APPROVED grades are ever visible to a student.
+Grades live in one of two states. Only APPROVED grades are ever visible to a student.
 """
 
 from datetime import datetime
@@ -8,7 +8,7 @@ from enum import StrEnum
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from geu_contracts.engine import QuestionGrade, QuestionScheme
+from geu_contracts.engine import QuestionGrade, QuestionScheme, Region
 
 
 class Role(StrEnum):
@@ -34,8 +34,8 @@ class Identity(BaseModel):
 
 
 class AssignmentCreate(BaseModel):
-    title: str
-    course_code: str
+    title: str = Field(min_length=1)
+    course_code: str = Field(min_length=1)
     targets: list[Section] = Field(min_length=1)
     deadline: AwareDatetime = Field(description="must include a timezone, e.g. +05:30")
     scheme: list[QuestionScheme] = Field(min_length=1)
@@ -46,28 +46,34 @@ class Assignment(AssignmentCreate):
     created_by: str
 
 
-class Submission(BaseModel):
+class SubmissionStatus(StrEnum):
+    RECEIVED = "received"
+    GRADING = "grading"
+    GRADED = "graded"
+    FAILED = "failed"
+
+
+class SubmissionOut(BaseModel):
     submission_id: str
     assignment_id: str
     student_id: str
     submitted_at: datetime
-    page_uris: list[str]
+    status: SubmissionStatus
+    error: str | None = None
+    page_count: int = 0
+    engine: str | None = None
+    mode: str | None = None
+
+
+class SubmissionDetail(SubmissionOut):
+    """Teacher view: where each answer was found, for drawing boxes on the page images."""
+
+    regions: list[Region] = Field(default_factory=list)
 
 
 class GradeStatus(StrEnum):
     PENDING_REVIEW = "pending_review"
     APPROVED = "approved"
-
-
-class Override(BaseModel):
-    """Logged every time a teacher changes an engine mark. These are the evaluation ground truth."""
-
-    question_id: str
-    engine_marks: float
-    teacher_marks: float
-    teacher_id: str
-    reason: str | None = None
-    at: datetime
 
 
 class QuestionGradeRecord(BaseModel):
@@ -77,7 +83,7 @@ class QuestionGradeRecord(BaseModel):
     student_id: str
     assignment_id: str
     status: GradeStatus
-    engine: str
+    engine_marks: float = Field(description="the engine's original mark, kept even after teacher edits")
     grade: QuestionGrade
     topics: list[str] = Field(default_factory=list)
 
