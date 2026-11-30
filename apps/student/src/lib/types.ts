@@ -129,3 +129,21 @@ export const FLAG_LABELS: Record<string, string> = {
   evidence_not_in_answer: 'Evidence quote does not match what was read',
   missing_from_model: 'Model returned no grade for this question',
 };
+
+export interface SimilarQuestion {
+  question_id: string;
+  score: number;
+  passages: string[];
+}
+
+/** Two submissions with suspiciously similar answers: evidence for the teacher, not a verdict. */
+export interface SimilarityPair {
+  submission_a: string;
+  student_a: string;
+  submission_b: string;
+  student_b: string;
+  score: number;
+  level: 'high' | 'medium';
+  identical_file: boolean;
+  questions: SimilarQuestion[];
+}

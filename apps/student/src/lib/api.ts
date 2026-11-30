@@ -6,6 +6,7 @@ import type {
   Identity,
   QuestionScheme,
   Section,
+  SimilarityPair,
   Submission,
   SubmissionSummary,
 } from './types';
@@ -124,6 +125,7 @@ export const api = {
     deadline: string;
     scheme: Partial<QuestionScheme>[];
   }) => request<Assignment>('/assignments', json(body)),
+  similarity: (assignmentId: string) => request<SimilarityPair[]>(`/assignments/${assignmentId}/similarity`),
   setKeyPoints: (assignmentId: string, questionId: string, keyPoints: string[]) =>
     request<Assignment>(`/assignments/${assignmentId}/questions/${questionId}/key-points`, {
       ...json({ key_points: keyPoints }),

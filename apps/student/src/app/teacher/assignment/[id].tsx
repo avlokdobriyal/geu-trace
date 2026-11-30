@@ -6,7 +6,45 @@ import { Button, Card, Empty, ErrorText, Field, Pill, Screen, StatusPill, T, for
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import type { QuestionScheme } from '@/lib/types';
+import type { QuestionScheme, SimilarityPair } from '@/lib/types';
+
+/** One flagged pair. Shows what matches so the teacher can judge; nothing happens automatically. */
+function CopyPairCard({ p }: { p: SimilarityPair }) {
+  const t = useTheme();
+  const color = p.level === 'high' ? t.danger : t.warning;
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two }}>
+        <T kind="heading" style={{ flex: 1 }}>{p.student_a} ↔ {p.student_b}</T>
+        <T kind="heading" color={color}>{Math.round(p.score * 100)}%</T>
+      </View>
+      <Pill text={p.identical_file ? 'Identical file uploaded' : p.level === 'high' ? 'Very similar' : 'Similar'}
+        color={color} />
+      {p.questions.map((q) => (
+        <View key={q.question_id} style={{ gap: 4 }}>
+          <T kind="small" style={{ fontWeight: '700' }}>
+            {q.question_id} · {Math.round(q.score * 100)}% of the shorter answer matches
+          </T>
+          {q.passages.map((x, i) => (
+            <View key={i} style={{ borderLeftWidth: 3, borderLeftColor: color, paddingLeft: Spacing.two }}>
+              <T kind="small" style={{ fontStyle: 'italic' }}>“{x}”</T>
+            </View>
+          ))}
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <View style={{ flex: 1 }}>
+          <Button title={`Open ${p.student_a}`} kind="secondary"
+            onPress={() => router.push(`/teacher/review/${p.submission_a}`)} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title={`Open ${p.student_b}`} kind="secondary"
+            onPress={() => router.push(`/teacher/review/${p.submission_b}`)} />
+        </View>
+      </View>
+    </Card>
+  );
+}
 
 /** One question of the marking scheme. AI-drafted key points can be confirmed or edited here. */
 function SchemeCard({ assignmentId, q, graded, onSaved }: {
@@ -87,8 +125,10 @@ export default function TeacherAssignment() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, refreshing, refresh } = useLoad(
     async () => {
-      const [assignment, subs] = await Promise.all([api.assignment(id), api.submissions(id)]);
-      return { assignment, subs };
+      const [assignment, subs, similar] = await Promise.all([
+        api.assignment(id), api.submissions(id), api.similarity(id),
+      ]);
+      return { assignment, subs, similar };
     },
     (d) => (d?.subs.some((s) => s.status === 'received' || s.status === 'grading') ? 4000 : null),
   );
@@ -100,7 +140,8 @@ export default function TeacherAssignment() {
       </Screen>
     );
   }
-  const { assignment: a, subs } = data;
+  const { assignment: a, subs, similar } = data;
+  const gradedCount = subs.filter((s) => s.status === 'graded').length;
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
@@ -117,6 +158,25 @@ export default function TeacherAssignment() {
         <SchemeCard key={q.question_id} assignmentId={a.assignment_id} q={q}
           graded={subs.some((x) => x.status === 'graded')} onSaved={refresh} />
       ))}
+
+      <T kind="label">Copy check</T>
+      {gradedCount < 2 ? (
+        <Empty text="Runs once at least two scripts are graded." />
+      ) : similar.length === 0 ? (
+        <Card>
+          <T kind="small">No suspiciously similar answers among {gradedCount} graded scripts.</T>
+        </Card>
+      ) : (
+        <>
+          <T kind="small">
+            {similar.length} pair{similar.length === 1 ? '' : 's'} to look at. Text from the question, the key points
+            and phrasing most of the class used is not counted. This is a pointer, not a verdict.
+          </T>
+          {similar.map((p) => (
+            <CopyPairCard key={`${p.submission_a}:${p.submission_b}`} p={p} />
+          ))}
+        </>
+      )}
 
       <T kind="label">Submissions ({subs.length})</T>
       {subs.length === 0 && <Empty text="No submissions yet." />}
