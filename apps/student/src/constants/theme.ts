@@ -7,20 +7,35 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+// GEU Trace palette: blue = the platform, red = where a grade is made and the gate that holds it.
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#15171C',
+    background: '#F6F7FB',
+    backgroundElement: '#FFFFFF',
+    backgroundSelected: '#E6E9F2',
+    textSecondary: '#5D6470',
+    border: '#DDE1EA',
+    primary: '#254C93',
+    onPrimary: '#FFFFFF',
+    accent: '#BE362C',
+    success: '#1E7F4F',
+    warning: '#B26A00',
+    danger: '#B42318',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#EEF0F4',
+    background: '#0E1014',
+    backgroundElement: '#181B21',
+    backgroundSelected: '#262A33',
+    textSecondary: '#A3A9B5',
+    border: '#2C313B',
+    primary: '#6E95E0',
+    onPrimary: '#0E1014',
+    accent: '#E5675C',
+    success: '#4CC38A',
+    warning: '#F0B04F',
+    danger: '#F07468',
   },
 } as const;
 

@@ -1,98 +1,98 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Button, Card, ErrorText, Screen, T } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { API_URL } from '@/lib/api';
+import { fetchProfileNow } from '@/lib/erp/store';
+import { useSession } from '@/lib/session';
+import type { Identity } from '@/lib/types';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+// Developer accounts for testing the assignment flow without the ERP (kept out of the way).
+const DEV = [
+  { id: 'stu-c1', label: 'Demo student C1' },
+  { id: 'stu-c1b', label: 'Second demo student C1' },
+  { id: 'stu-c2', label: 'Demo student C2' },
+];
+
+function home(user: Identity) {
+  router.replace(user.role === 'faculty' ? '/teacher' : '/student');
+}
+
+export default function Welcome() {
+  const t = useTheme();
+  const { user, ready, signInStudent, signInDemo } = useSession();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showDev, setShowDev] = useState(false);
+
+  useEffect(() => {
+    if (ready && user) home(user);
+  }, [ready, user]);
+
+  if (!ready || user) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.background }}>
+        <ActivityIndicator color={t.primary} />
+      </View>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
+  const attempt = async (key: string, fn: () => Promise<Identity>) => {
+    setBusy(key);
+    setError(null);
+    try {
+      home(await fn());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <Screen>
+      <View style={{ paddingTop: Spacing.six, gap: Spacing.one }}>
+        <T kind="title" color={t.primary}>GEU Trace</T>
+        <T kind="small">Show your work. So does it.</T>
+      </View>
+
+      <Card>
+        <T kind="heading">Students</T>
+        <T kind="small">
+          Log in with your own GEHU ERP ID and password. Your password goes only to the ERP and is never stored
+          or sent to GEU Trace.
+        </T>
+        <Button title="Log in with GEHU ERP" onPress={() => router.push('/login')} disabled={!!busy} />
+        <Button
+          title="Try with sample data"
+          kind="secondary"
+          loading={busy === 'sample'}
+          disabled={!!busy}
+          onPress={() => attempt('sample', async () => signInStudent(await fetchProfileNow('sample'), 'sample'))}
+        />
+      </Card>
+
+      <Card>
+        <T kind="heading">Teachers</T>
+        <T kind="small">Faculty login through the ERP comes next; a demo teacher account is used for now.</T>
+        <Button title="Continue as demo teacher" kind="secondary" loading={busy === 'fac-demo'} disabled={!!busy}
+          onPress={() => attempt('fac-demo', () => signInDemo('fac-demo'))} />
+      </Card>
+
+      <ErrorText error={error} />
+
+      <Pressable onPress={() => setShowDev((v) => !v)}>
+        <T kind="small" color={t.primary}>{showDev ? 'Hide developer accounts' : 'Developer accounts'}</T>
+      </Pressable>
+      {showDev &&
+        DEV.map((d) => (
+          <Button key={d.id} title={d.label} kind="secondary" loading={busy === d.id} disabled={!!busy}
+            onPress={() => attempt(d.id, () => signInDemo(d.id))} />
+        ))}
+      <T kind="small">Server: {API_URL}</T>
+    </Screen>
   );
 }
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});
