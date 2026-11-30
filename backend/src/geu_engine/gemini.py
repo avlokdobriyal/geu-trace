@@ -21,7 +21,8 @@ from geu_engine.images import from_normalized
 
 log = logging.getLogger(__name__)
 
-RETRYABLE = {429, 500, 502, 503, 504}
+# 404: model retired or renamed by Google; skip it rather than fail the whole chain.
+RETRYABLE = {404, 429, 500, 502, 503, 504}
 QUICK_RETRY = {500, 502, 503}   # fail fast, worth one retry; 504 already cost a full timeout
 COOLDOWN_S = 600.0              # a model that just failed is tried last for this long
 _cooldown_until: dict[str, float] = {}  # shared across engine instances (one per submission)

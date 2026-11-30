@@ -4,10 +4,12 @@ The hard gate lives here: engine grades are stored PENDING_REVIEW, the student e
 return APPROVED grades, and every teacher change to an engine mark is logged as an Override.
 """
 
+import hashlib
 import logging
 import os
 import secrets
 import shutil
+import time
 from collections.abc import Callable
 from datetime import UTC, timedelta
 from typing import Annotated
@@ -33,6 +35,8 @@ from geu_contracts.platform import (
     ReviewDecision,
     Role,
     Section,
+    SimilarityPair,
+    SimilarQuestion,
     SubmissionDetail,
     SubmissionOut,
     SubmissionStatus,
@@ -42,6 +46,7 @@ from geu_contracts.rag import AgentAnswer, AgentQuery
 from geu_engine import EngineError, GradingEngine, build_engine
 from geu_engine.images import render_pdf
 from geu_engine.runner import run
+from geu_integrity.similarity import Answer, compare
 from geu_rag.attendance import outlook
 from geu_rag.qa import IntentParser, answer, gemini_parser
 from geu_rag.rubric import CallJson, draft_missing_key_points
@@ -69,7 +74,8 @@ def create_app(sessions: sessionmaker | None = None,
                engine_factory: Callable[[], GradingEngine] = build_engine,
                data_dir=None,
                qa_parser_factory: Callable[[], IntentParser] = default_qa_parser,
-               drafter_factory: Callable[[], CallJson] = default_drafter) -> FastAPI:
+               drafter_factory: Callable[[], CallJson] = default_drafter,
+               overload_retry_s: float = 60.0) -> FastAPI:
     if not logging.getLogger().handlers:  # uvicorn configures only its own loggers
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     sessions = sessions or db.make_sessionmaker()
@@ -178,7 +184,16 @@ def create_app(sessions: sessionmaker | None = None,
                         w, h = im.size
                     pages.append(PageImage(page_number=n, width=w, height=h, data=path.read_bytes()))
                 scheme = [QuestionScheme(**q) for q in a.scheme]
-                result = run(engine_factory(), pages, scheme, mode)
+                try:
+                    result = run(engine_factory(), pages, scheme, mode)
+                except EngineError as e:
+                    # Every model busy at once (Google-side overload) usually clears within a minute:
+                    # wait and try once more before failing the script.
+                    if "unavailable" not in str(e):
+                        raise
+                    log.warning("all models busy for %s; retrying in %.0fs", sid, overload_retry_s)
+                    time.sleep(overload_retry_s)
+                    result = run(engine_factory(), pages, scheme, mode)
             except (EngineError, OSError, ValueError) as e:
                 log.exception("grading failed for %s", sid)
                 sub.status, sub.error = SubmissionStatus.FAILED, str(e)
@@ -274,6 +289,36 @@ def create_app(sessions: sessionmaker | None = None,
         if a is None or not sees(user, a):
             raise HTTPException(404, "assignment not found")
         return to_assignment(a, user)
+
+    @app.get("/assignments/{assignment_id}/similarity", response_model=list[SimilarityPair])
+    def similarity(assignment_id: str, teacher: Faculty, s: DB) -> list[SimilarityPair]:
+        """Copy check across this assignment's graded submissions (teacher only)."""
+        a = s.get(db.Assignment, assignment_id)
+        if a is None or not sees(teacher, a):
+            raise HTTPException(404, "assignment not found")
+        subs = s.scalars(select(db.Submission).where(db.Submission.assignment_id == assignment_id,
+                                                     db.Submission.status == SubmissionStatus.GRADED)).all()
+        if len(subs) < 2:
+            return []
+        ids = [sub.id for sub in subs]
+        answers = [Answer(g.submission_id, g.question_id, g.data.get("transcription") or "")
+                   for g in s.scalars(select(db.Grade).where(db.Grade.submission_id.in_(ids)))]
+        shared = {q["question_id"]: " ".join([q["question_text"], *q.get("key_points", [])]) for q in a.scheme}
+        hashes = {}
+        for sub in subs:
+            f = submission_dir(sub.id) / "original.pdf"
+            if f.exists():
+                hashes[sub.id] = hashlib.sha256(f.read_bytes()).hexdigest()
+        names = {}
+        for sub in subs:
+            u = lookup_user(s, sub.student_id)
+            names[sub.id] = u.name if u else sub.student_id
+        return [SimilarityPair(
+            submission_a=p.a, student_a=names[p.a], submission_b=p.b, student_b=names[p.b],
+            score=p.score, level=p.level, identical_file=p.identical_file,
+            questions=[SimilarQuestion(question_id=q.question_id, score=q.score, passages=q.passages)
+                       for q in p.questions])
+            for p in compare(answers, shared, hashes)]
 
     @app.put("/assignments/{assignment_id}/questions/{question_id}/key-points", response_model=Assignment)
     def set_key_points(assignment_id: str, question_id: str, body: KeyPointsUpdate,

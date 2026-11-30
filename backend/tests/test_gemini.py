@@ -135,6 +135,12 @@ def test_gives_up_when_every_model_fails():
         e.grade([], SCHEME)
 
 
+def test_retired_model_is_skipped_not_fatal():
+    e, models = engine([api_error(404), GRADED], chain=["retired", "b"])
+    e.grade([], SCHEME)
+    assert [c.model for c in models.calls] == ["retired", "b"]
+
+
 def test_bad_request_is_not_retried_or_fallen_back():
     e, models = engine([api_error(400), GRADED], chain=["a", "b"])
     with pytest.raises(EngineError):

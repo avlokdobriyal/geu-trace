@@ -97,6 +97,25 @@ class QuestionGradeRecord(BaseModel):
     topics: list[str] = Field(default_factory=list)
 
 
+class SimilarQuestion(BaseModel):
+    question_id: str
+    score: float = Field(ge=0, le=1, description="share of the shorter answer's fingerprints found in the other")
+    passages: list[str] = Field(description="longest identical word runs, for the teacher to check")
+
+
+class SimilarityPair(BaseModel):
+    """Two submissions whose answers are suspiciously similar. Evidence for the teacher, not a verdict."""
+
+    submission_a: str
+    student_a: str
+    submission_b: str
+    student_b: str
+    score: float = Field(ge=0, le=1)
+    level: str = Field(description="high | medium")
+    identical_file: bool
+    questions: list[SimilarQuestion]
+
+
 class KeyPointsUpdate(BaseModel):
     """Teacher edits (or confirms, by sending them unchanged) a question's key points."""
 

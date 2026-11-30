@@ -221,3 +221,24 @@ def test_bad_or_signed_out_tokens_are_rejected(env):
     bad = client.post("/auth/student", json={"student_id": "../etc", "name": "x", "programme": "p",
                                               "semester": 7, "section": "C1"})
     assert bad.status_code == 422
+
+
+def test_overloaded_models_are_retried_once_before_failing(tmp_path):
+    from geu_engine.base import EngineError
+
+    class BusyOnce(MockEngine):
+        calls = 0
+
+        def grade(self, answers, scheme):
+            BusyOnce.calls += 1
+            if BusyOnce.calls == 1:
+                raise EngineError("all Gemini models unavailable: a: 503")
+            return super().grade(answers, scheme)
+
+    sessions = db.make_sessionmaker(f"sqlite:///{tmp_path / 'o.db'}")
+    client = TestClient(create_app(sessions=sessions, engine_factory=BusyOnce, data_dir=tmp_path,
+                                   drafter_factory=fake_drafter(), overload_retry_s=0))
+    aid = make_assignment(client)
+    sid = upload(client, aid).json()["submission_id"]
+    assert client.get(f"/submissions/{sid}", headers=FAC).json()["status"] == "graded"
+    assert BusyOnce.calls == 2
