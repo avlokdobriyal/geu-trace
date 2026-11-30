@@ -56,9 +56,14 @@ class _GradeOut(BaseModel):
 # ---- prompts -----------------------------------------------------------------------------------
 
 LOCATE_PROMPT = """You are looking at the pages of one student's handwritten answer script.
-Students label each answer with its question number, for example "Q1", "1.", "Ans 2" or "Q.3 (b)".
+Students usually label each answer with a question number ("Q1", "1.", "Ans 2", "Q.3 (b)"), but their
+numbering may differ from ours (for example a sheet that says "23." for our Q1) or be missing.
 
-Find where the answer to each of these questions is written: {ids}
+Find where the answer to each of these questions is written:
+{questions}
+
+Match an answer to a question by its label when the label fits, otherwise by what the answer is about.
+If the script answers only one of these questions and has no label, that answer still counts.
 
 Rules:
 - Return one entry per question per page it appears on. An answer can continue onto the next page.
@@ -81,6 +86,10 @@ For every question:
 4. If there is no answer to the question, set answer_found to false and marks to 0.
 5. confidence (0 to 1) is how sure you are of the mark. Lower it when the handwriting is hard to
    read, the image is unclear, or the answer is ambiguous.
+6. Follow-through marks (on unless the marking scheme says "no follow-through"): if a mistake early
+   in an answer carries into later steps, take marks off once, for the mistake itself. Later steps
+   done correctly from the wrong value still earn their marks. A final answer that must be a specific
+   value is still wrong if it is not that value. Say in the justification where follow-through applied.
 
 Return exactly one entry per question id."""
 
@@ -121,7 +130,8 @@ class GeminiEngine:
         used = list(dict.fromkeys(self.used)) or self.models[:1]
         return "gemini:" + "+".join(used)
 
-    def _call(self, contents: list, schema: type[BaseModel]) -> BaseModel:
+    def call_json(self, contents: list, schema: type[BaseModel]) -> BaseModel:
+        """One model call returning `schema`, with the fallback chain. Also used by the Q&A parser."""
         config = types.GenerateContentConfig(
             temperature=0,
             response_mime_type="application/json",
@@ -175,10 +185,11 @@ class GeminiEngine:
         raise EngineError("all Gemini models unavailable: " + ", ".join(failures))
 
     def locate(self, pages: list[PageImage], questions: list[QuestionScheme]) -> list[Region]:
-        contents: list = [LOCATE_PROMPT.format(ids=", ".join(q.question_id for q in questions))]
+        listed = "\n".join(f"- {q.question_id}: {q.question_text}" for q in questions)
+        contents: list = [LOCATE_PROMPT.format(questions=listed)]
         for p in pages:
             contents += [f"Page {p.page_number}:", types.Part.from_bytes(data=p.data, mime_type="image/png")]
-        out = self._call(contents, _LocateOut)
+        out = self.call_json(contents, _LocateOut)
         by_page = {p.page_number: p for p in pages}
         regions = []
         for a in out.answers:
@@ -202,7 +213,7 @@ class GeminiEngine:
             a = by_id.get(q.question_id)
             for img in (a.images if a else []):
                 contents.append(types.Part.from_bytes(data=img, mime_type="image/png"))
-        out = self._call(contents, _GradeOut)
+        out = self.call_json(contents, _GradeOut)
         grades = []
         for g in out.grades:
             a = by_id.get(g.question_id)

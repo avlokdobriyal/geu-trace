@@ -4,7 +4,7 @@ Rule: the model only interprets the question into an intent; numbers are compute
 answer carries at least one citation with a timestamp.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -16,14 +16,70 @@ class Citation(BaseModel):
     excerpt: str | None = None
 
 
+# ---- records the phone already fetched from the ERP (never credentials) ---------------------------
+
+class SubjectAttendance(BaseModel):
+    code: str
+    name: str
+    attended: int = Field(ge=0)
+    total: int = Field(ge=0)
+
+
+class TimetableDay(BaseModel):
+    day: str = Field(description="Monday ... Sunday")
+    subjects: list[str] = Field(description="subject codes or names, one per period (repeats allowed)")
+
+
+class Holiday(BaseModel):
+    name: str
+    start: date
+    end: date
+
+
+class SemesterResult(BaseModel):
+    semester: int
+    sgpa: float | None = None
+    marks: str | None = None
+    result: str | None = None
+
+
+class SubjectMarks(BaseModel):
+    semester: int
+    code: str = ""
+    subject: str
+    marks: float | None = None
+    max_marks: float | None = None
+
+
+class ExamSlot(BaseModel):
+    code: str
+    name: str
+    exam_date: date
+    timing: str = ""
+    room: str = ""
+
+
+class QAContext(BaseModel):
+    today: date
+    attendance: list[SubjectAttendance] = Field(default_factory=list)
+    timetable: list[TimetableDay] = Field(default_factory=list)
+    holidays: list[Holiday] = Field(default_factory=list)
+    results: list[SemesterResult] = Field(default_factory=list)
+    marks: list[SubjectMarks] = Field(default_factory=list)
+    exams: list[ExamSlot] = Field(default_factory=list)
+    fetched_at: dict[str, datetime] = Field(
+        default_factory=dict, description="per source ('attendance', 'timetable', ...) when it was synced")
+
+
 class AgentQuery(BaseModel):
-    student_id: str
-    question: str
+    question: str = Field(min_length=1, max_length=500)
+    context: QAContext
 
 
 class AgentAnswer(BaseModel):
     answer: str
-    citations: list[Citation] = Field(min_length=1)
+    intent: str = Field(description="what the question was understood as; shown so the student can check")
+    citations: list[Citation] = Field(default_factory=list)
     conflicts: list[Citation] = Field(
         default_factory=list, description="sources that disagree; shown, never silently dropped"
     )

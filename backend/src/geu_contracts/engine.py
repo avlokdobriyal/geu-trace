@@ -39,6 +39,8 @@ class QuestionScheme(BaseModel):
     max_marks: float = Field(gt=0)
     kind: AnswerKind = AnswerKind.TEXT
     key_points: list[str] = Field(default_factory=list, description="model answer / key points")
+    key_points_drafted: bool = Field(
+        False, description="key points were drafted by AI and not yet edited or confirmed by the teacher")
     partial_marks: bool = True
     ignore: list[str] = Field(default_factory=list, description="e.g. 'spelling', 'handwriting'")
     strictness: float = Field(0.5, ge=0, le=1, description="0 lenient .. 1 strict")

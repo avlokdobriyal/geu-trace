@@ -65,6 +65,15 @@ class SubmissionOut(BaseModel):
     mode: str | None = None
 
 
+class SubmissionSummary(SubmissionOut):
+    """One row in an assignment's submission list."""
+
+    student_name: str
+    approved: bool = Field(description="every question approved by the teacher")
+    total_marks: float | None = Field(None, description="hidden from students until approved")
+    max_marks: float | None = None
+
+
 class SubmissionDetail(SubmissionOut):
     """Teacher view: where each answer was found, for drawing boxes on the page images."""
 
@@ -86,6 +95,12 @@ class QuestionGradeRecord(BaseModel):
     engine_marks: float = Field(description="the engine's original mark, kept even after teacher edits")
     grade: QuestionGrade
     topics: list[str] = Field(default_factory=list)
+
+
+class KeyPointsUpdate(BaseModel):
+    """Teacher edits (or confirms, by sending them unchanged) a question's key points."""
+
+    key_points: list[str] = Field(min_length=1)
 
 
 class ReviewEdit(BaseModel):

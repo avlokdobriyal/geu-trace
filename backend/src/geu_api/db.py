@@ -73,6 +73,24 @@ class Override(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AppUser(Base):
+    """A GEU Trace account. Students are created from their ERP identity on first sign-in."""
+    __tablename__ = "users"
+    user_id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str]
+    role: Mapped[str]
+    sections: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AppSession(Base):
+    __tablename__ = "app_sessions"
+    token: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 def make_sessionmaker(url: str | None = None) -> sessionmaker:
     if url is None:
         DATA_DIR.mkdir(parents=True, exist_ok=True)

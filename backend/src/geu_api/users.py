@@ -1,13 +1,19 @@
-"""Demo identities until the app's ERP login is wired in (Day 3).
+"""Identities.
 
-Requests send `X-User-Id`. In the real flow a student's identity comes from their own ERP login on
-the phone; the server never sees the ERP password or session cookie.
+Students: the phone logs into the ERP with the student's own credentials, reads their profile, and
+registers that identity here (POST /auth/student). The ERP password and session never reach this
+server. Phase-I limitation, stated openly: the server trusts the identity the app reports, because
+verifying it would mean sending the ERP session here. Phase II needs an attestation step.
+
+Teachers: demo accounts until faculty ERP login is mapped. Requests can still send `X-User-Id`
+with a demo id (tests and offline demos).
 """
 
 from geu_contracts.platform import Identity, Role, Section
 
-CSE7_C1 = Section(programme="BTech-CSE", semester=7, section="C1")
-CSE7_C2 = Section(programme="BTech-CSE", semester=7, section="C2")
+# Programme strings match what the ERP returns (StudentInfo.Branch), so targeting lines up.
+CSE7_C1 = Section(programme="B.Tech (CSE)", semester=7, section="C1")
+CSE7_C2 = Section(programme="B.Tech (CSE)", semester=7, section="C2")
 
 DEMO_USERS: dict[str, Identity] = {
     u.user_id: u for u in [

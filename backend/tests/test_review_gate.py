@@ -9,7 +9,7 @@ from sqlalchemy import select
 from geu_api import db
 from geu_api.main import create_app
 from geu_engine.mock import MockEngine
-from tests.conftest import make_pdf
+from tests.conftest import fake_drafter, make_pdf
 
 FAC = {"X-User-Id": "fac-demo"}
 C1 = {"X-User-Id": "stu-c1"}
@@ -20,7 +20,8 @@ C2 = {"X-User-Id": "stu-c2"}
 @pytest.fixture
 def env(tmp_path):
     sessions = db.make_sessionmaker(f"sqlite:///{tmp_path / 't.db'}")
-    app = create_app(sessions=sessions, engine_factory=MockEngine, data_dir=tmp_path)
+    app = create_app(sessions=sessions, engine_factory=MockEngine, data_dir=tmp_path,
+                     drafter_factory=fake_drafter())
     return TestClient(app), sessions, tmp_path
 
 
@@ -28,7 +29,7 @@ def make_assignment(client, deadline=None):
     body = {
         "title": "OS Assignment 1",
         "course_code": "TCS-704",
-        "targets": [{"programme": "BTech-CSE", "semester": 7, "section": "C1"}],
+        "targets": [{"programme": "B.Tech (CSE)", "semester": 7, "section": "C1"}],
         "deadline": (deadline or datetime.now(UTC) + timedelta(days=3)).isoformat(),
         "scheme": [
             {"question_id": "Q1", "question_text": "Define deadlock.", "max_marks": 5,
@@ -62,7 +63,7 @@ def test_students_cannot_create_assignments(env):
 def test_duplicate_question_ids_rejected(env):
     client, *_ = env
     body = {"title": "t", "course_code": "c",
-            "targets": [{"programme": "BTech-CSE", "semester": 7, "section": "C1"}],
+            "targets": [{"programme": "B.Tech (CSE)", "semester": 7, "section": "C1"}],
             "deadline": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
             "scheme": [{"question_id": "Q1", "question_text": "a", "max_marks": 1},
                        {"question_id": "Q1", "question_text": "b", "max_marks": 1}]}
@@ -157,9 +158,66 @@ def test_engine_failure_marks_submission_failed(env, tmp_path):
             raise EngineError("quota exhausted")
 
     sessions = db.make_sessionmaker(f"sqlite:///{tmp_path / 'b.db'}")
-    client = TestClient(create_app(sessions=sessions, engine_factory=Broken, data_dir=tmp_path))
+    client = TestClient(create_app(sessions=sessions, engine_factory=Broken, data_dir=tmp_path,
+                                       drafter_factory=fake_drafter()))
     aid = make_assignment(client)
     sid = upload(client, aid).json()["submission_id"]
     sub = client.get(f"/submissions/{sid}", headers=FAC).json()
     assert sub["status"] == "failed" and "quota" in sub["error"]
     assert client.post(f"/review/{sid}/approve", json={"edits": []}, headers=FAC).status_code == 409
+
+
+def test_submission_lists_and_grades_respect_the_gate(env):
+    client, *_ = env
+    aid = make_assignment(client)
+    assert client.get(f"/assignments/{aid}", headers=C1).json()["title"] == "OS Assignment 1"
+    assert client.get(f"/assignments/{aid}", headers=C2).status_code == 404
+    sid = upload(client, aid).json()["submission_id"]
+    upload(client, aid, headers=C1B)
+
+    teacher_rows = client.get(f"/assignments/{aid}/submissions", headers=FAC).json()
+    assert len(teacher_rows) == 2 and all(r["total_marks"] is not None for r in teacher_rows)
+    mine = client.get(f"/assignments/{aid}/submissions", headers=C1).json()
+    assert [r["submission_id"] for r in mine] == [sid]
+    assert mine[0]["approved"] is False and mine[0]["total_marks"] is None  # hidden before approval
+
+    assert [g["grade"]["question_id"] for g in client.get(f"/submissions/{sid}/grades", headers=FAC).json()] \
+        == ["Q1", "Q2"]
+    assert client.get(f"/submissions/{sid}/grades", headers=C1).json() == []
+
+    client.post(f"/review/{sid}/approve", json={"edits": []}, headers=FAC)
+    mine = client.get(f"/assignments/{aid}/submissions", headers=C1).json()
+    assert mine[0]["approved"] is True and mine[0]["total_marks"] is not None
+    assert len(client.get(f"/submissions/{sid}/grades", headers=C1).json()) == 2
+
+
+def erp_sign_in(client, student_id="20990001", section="C1"):
+    r = client.post("/auth/student", json={"student_id": student_id, "name": "Test Student",
+                                           "programme": "B.Tech (CSE)", "semester": 7, "section": section})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def test_erp_student_sign_in_targets_and_submits(env):
+    client, *_ = env
+    aid = make_assignment(client)
+    me = erp_sign_in(client)
+    assert client.get("/me", headers=me).json()["user_id"] == "erp:20990001"
+    assert [a["assignment_id"] for a in client.get("/assignments", headers=me).json()] == [aid]
+    assert upload(client, aid, headers=me).status_code == 202
+    names = [r["student_name"] for r in client.get(f"/assignments/{aid}/submissions", headers=FAC).json()]
+    assert names == ["Test Student"]
+    other = erp_sign_in(client, student_id="23011999", section="C2")
+    assert client.get("/assignments", headers=other).json() == []
+
+
+def test_bad_or_signed_out_tokens_are_rejected(env):
+    client, *_ = env
+    assert client.get("/me", headers={"Authorization": "Bearer nope"}).status_code == 401
+    me = erp_sign_in(client)
+    assert client.post("/auth/sign-out", headers=me).status_code == 204
+    assert client.get("/me", headers=me).status_code == 401
+    assert client.get("/me").status_code == 401
+    bad = client.post("/auth/student", json={"student_id": "../etc", "name": "x", "programme": "p",
+                                              "semester": 7, "section": "C1"})
+    assert bad.status_code == 422
