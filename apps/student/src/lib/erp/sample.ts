@@ -31,7 +31,16 @@ export function sampleMenu(): MenuDataResponse {
       YearSem: 7,
       EnrollmentNo: 'SAMPLE-0001',
       PRollNo: '0000001',
+      ClassRollNo: '01',
       Mentor: 'Sample Mentor',
+      MentorEmail: 'mentor@example.edu',
+      Email: 'sample.student@example.com',
+      MobileNO: '0000000000',
+      DOB: '01/01/2005',
+      BloodGroup: 'B+',
+      StudentStatus: 'Active',
+      College: 'Sample College',
+      Univesity: 'Sample University',
     }],
     MDashboardCircular: [
       { CirID: 1, Subject: 'Sample notice: End-term examination schedule released', DateFrom: dmy(inDays(-2)), ImageExtension: '.pdf' },
@@ -121,4 +130,59 @@ export function sampleExams(): ScheduleResponse {
       row('TOE701', 'Organizational Behavior', 18),
     ],
   };
+}
+
+/** Fictional fee balance in the ERP's own shape (OnlineFee_FillHead + OnlineFee_GetDueDate). */
+export function sampleFees() {
+  return {
+    heads: {
+      IsEmpty: false,
+      HeadData: [
+        { YS: 'Sem 7', YearSem: 7, FeeHead: 'Tuition fee', DueAmount: 85000, ReceivedAmount: 85000, BalanceAmount: 0 },
+        { YS: 'Sem 7', YearSem: 7, FeeHead: 'Examination fee', DueAmount: 4500, ReceivedAmount: 0, BalanceAmount: 4500 },
+        { YS: 'Sem 7', YearSem: 7, FeeHead: 'Development fee', DueAmount: 8000, ReceivedAmount: 0, BalanceAmount: 8000 },
+      ],
+      TotalDue: 97500,
+      TotalReceive: 85000,
+      TotalBalance: 12500,
+      FineAmount: 0,
+      ExcessFee: 0,
+    },
+    due: { PeriodType: 'Semester', DueDate: dmy(inDays(14)) },
+  };
+}
+
+/** Fictional receipts, payments, instalments, today's marks and profile extras, in the ERP's shapes. */
+export function sampleReceipts() {
+  return { IsEmpty: false, Rows: [
+    { ReceiptModeID: 1, BookID: 11, CombineReceiptNo: 'SAMPLE-R-0003', ReceiptDate: dmy(inDays(-20)), TotalAmount: 85000, Remarks: 'Academic fee paid VII sem' },
+    { ReceiptModeID: 2, BookID: 11, CombineReceiptNo: 'SAMPLE-R-0002', ReceiptDate: dmy(inDays(-200)), TotalAmount: 92000, Remarks: 'Academic fee paid VI sem' },
+  ] };
+}
+
+export function samplePayments() {
+  return { IsEmpty: false, Rows: [
+    { ID: 3, YearSem: '7', Status: 'SUCCESS', TransactionID: 'sample_pay_0003', TransactionDate: `${dmy(inDays(-20))} 11:42`, Amount: 85000, FeeType: 'Course Fee', Session: '2026/27' },
+    { ID: 2, YearSem: '7', Status: 'NOT COMPLETED', TransactionID: 'sample_pay_0002', TransactionDate: `${dmy(inDays(-21))} 22:05`, Amount: 85000, FeeType: 'Course Fee', Session: '2026/27' },
+    { ID: 1, YearSem: '6', Status: 'SUCCESS', TransactionID: 'sample_pay_0001', TransactionDate: `${dmy(inDays(-200))} 10:15`, Amount: 92000, FeeType: 'Course Fee', Session: '2025/26' },
+  ] };
+}
+
+export function sampleInstallments() {
+  return { IsEmpty: false, Rows: [{
+    PeriodType: '7', PlanType: 'Half yearly basis', YearSem: '7',
+    Date1: dmy(inDays(-20)), Installment1: '85000.00', Scholarship1: '0.00', Receiving1: '85000.00', Balance1: '0.00',
+    Date2: dmy(inDays(14)), Installment2: '12500.00', Scholarship2: '0.00', Receiving2: '0.00', Balance2: '12500.00',
+  }] };
+}
+
+export function sampleToday() {
+  return [
+    { Period: 'P1', Duration: '16:00 - 16:55', Subject: 'Business Intelligence', SubjectCode: 'TCS726', EmployeeName: 'Sample Teacher', Attendance: 'P' },
+    { Period: 'P2', Duration: '16:55 - 17:50', Subject: 'Human Computer Interaction', SubjectCode: 'TCS756', EmployeeName: 'Sample Teacher', Attendance: 'N.M.' },
+  ];
+}
+
+export function sampleExtras() {
+  return [{ ClassCoordinater: 'Sample Coordinator', ABCAccountNo: 'SAMPLE-ABC-0001' }];
 }

@@ -1,5 +1,9 @@
 import { GradeCard } from '@/components/grade-card';
-import { Empty, ErrorText, Screen, T, useLoad } from '@/components/ui';
+import { BookOpenCheck } from 'lucide-react-native';
+import { View } from 'react-native';
+
+import { Card, Empty, ErrorText, Screen, Section, T, useLoad } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import type { Assignment, GradeRecord } from '@/lib/types';
 
@@ -18,20 +22,24 @@ export default function MyGrades() {
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorText error={error} />
-      {data && byAssignment.size === 0 && <Empty text="No approved marks yet." />}
+      {data && byAssignment.size === 0 && (
+        <Card><Empty icon={BookOpenCheck} text="Marks appear here once your teacher releases them" /></Card>
+      )}
       {[...byAssignment.entries()].map(([aid, records]) => {
         const a = titleOf(aid);
         const got = records.reduce((s, r) => s + r.grade.marks, 0);
         const max = records.reduce((s, r) => s + r.grade.max_marks, 0);
-        return [
-          <T key={`${aid}-h`} kind="heading">
-            {a?.title ?? 'Assignment'} · {got} / {max}
-          </T>,
-          ...records.map((r) => (
-            <GradeCard key={`${aid}-${r.grade.question_id}`} record={r}
-              question={a?.scheme.find((q) => q.question_id === r.grade.question_id)} />
-          )),
-        ];
+        return (
+          <Section key={aid} title={a?.title ?? 'Assignment'}
+            action={<T tabular style={{ fontWeight: '600' }}>{got}<T kind="small"> / {max}</T></T>}>
+            <View style={{ gap: Spacing.two }}>
+              {records.map((r) => (
+                <GradeCard key={r.grade.question_id} record={r}
+                  question={a?.scheme.find((q) => q.question_id === r.grade.question_id)} />
+              ))}
+            </View>
+          </Section>
+        );
       })}
     </Screen>
   );

@@ -44,7 +44,17 @@ export interface RawProfile {
   ClassRollNo?: string;
   PRollNo?: string;
   Mentor?: string;
+  MentorEmail?: string;
+  MentorContact?: string;
   OfficialMailID?: string;
+  Email?: string;
+  MobileNO?: string;
+  DOB?: string;
+  BloodGroup?: string;
+  StudentStatus?: string;
+  College?: string;
+  Univesity?: string; // sic, as the ERP spells it
+  Photo?: string; // base64; kept on the phone only
 }
 
 export interface RawCircular {
@@ -115,3 +125,56 @@ export interface ScheduleResponse {
     Room?: string;
   }[];
 }
+
+export interface RawFeeHead {
+  YS?: string;
+  YearSem?: number;
+  FeeHead?: string;
+  DueAmount?: number;
+  ReceivedAmount?: number;
+  BalanceAmount?: number;
+  ConsessionAmount?: number;
+}
+
+/** POST /Student/OnlineFee_FillHead {FeeType:1, Duration:1, HalfFullFee:0}: read only, we never pay. */
+export interface FeeHeadResponse {
+  IsEmpty?: boolean;
+  HeadData?: RawFeeHead[];
+  TotalDue?: number;
+  TotalReceive?: number;
+  TotalBalance?: number;
+  FineAmount?: number;
+  ExcessFee?: number;
+}
+
+export interface FeeDueDateResponse {
+  PeriodType?: string;
+  DueDate?: string;
+}
+
+/** POST /Student/Receipt_GetList {} */
+export interface ReceiptListResponse {
+  IsEmpty?: boolean;
+  Rows?: { ReceiptModeID?: number; BookID?: number; CombineReceiptNo?: string; ReceiptDate?: string;
+    TotalAmount?: number; Remarks?: string }[];
+}
+
+/** POST /Student/TransactionHistory_GetList {} (online payment attempts, incl. failed ones) */
+export interface TransactionListResponse {
+  IsEmpty?: boolean;
+  Rows?: { ID?: number; YearSem?: string; Status?: string; CancelReason?: string; TransReferenceNo?: string;
+    TransactionID?: string; TransactionDate?: string; Amount?: number; FeeType?: string; Session?: string }[];
+}
+
+/** POST /Student/FeeInstallment_GetData {RegID:0}: up to four instalments per row. */
+export interface InstallmentResponse {
+  IsEmpty?: boolean;
+  Rows?: Record<string, string | undefined>[];
+}
+
+/** POST /Student/Dashboard_GetTodayAttendance {}: Attendance is "P", "A" or "N.M." (not marked). */
+export type TodayAttendanceResponse = { Period?: string; Duration?: string; Subject?: string; SubjectCode?: string;
+  EmployeeName?: string; Attendance?: string }[];
+
+/** POST /studentlogin/Get_StudentDashboardData {}: the profile with a few extra fields. */
+export type DashboardDataResponse = { ClassCoordinater?: string; ABCAccountNo?: string; CourseCode?: string }[];

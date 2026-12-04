@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Card, ErrorText, Screen, T } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Bar, Button, Card, ErrorText, List, Press, Row, T } from '@/components/ui';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { API_URL } from '@/lib/api';
 import { fetchProfileNow } from '@/lib/erp/store';
 import { useSession } from '@/lib/session';
 import type { Identity } from '@/lib/types';
 
-// Developer accounts for testing the assignment flow without the ERP (kept out of the way).
+// Test accounts for trying the assignment flow without the ERP, behind a small link at the bottom.
 const DEV = [
   { id: 'stu-c1', label: 'Demo student C1' },
   { id: 'stu-c1b', label: 'Second demo student C1' },
@@ -19,6 +21,22 @@ const DEV = [
 
 function home(user: Identity) {
   router.replace(user.role === 'faculty' ? '/teacher' : '/student');
+}
+
+/** What the app does, shown rather than told: a still of the attendance meter. */
+function Preview() {
+  const t = useTheme();
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <T kind="label">Overall attendance</T>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two }}>
+        <T kind="display" tabular>78.4%</T>
+        <T kind="small" tabular>109 of 139 classes</T>
+      </View>
+      <Bar value={0.784} height={10} />
+      <T color={t.textSecondary}>You can miss 6 more and stay at 75%</T>
+    </Card>
+  );
 }
 
 export default function Welcome() {
@@ -53,46 +71,58 @@ export default function Welcome() {
   };
 
   return (
-    <Screen>
-      <View style={{ paddingTop: Spacing.six, gap: Spacing.one }}>
-        <T kind="title" color={t.primary}>GEU Trace</T>
-        <T kind="small">Show your work. So does it.</T>
-      </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.background }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: Spacing.four, gap: Spacing.five, width: '100%',
+        maxWidth: MaxContentWidth, alignSelf: 'center' }}>
+        <T kind="heading" color={t.primary} style={{ paddingTop: Spacing.two }}>GEU Trace</T>
 
-      <Card>
-        <T kind="heading">Students</T>
-        <T kind="small">
-          Log in with your own GEHU ERP ID and password. Your password goes only to the ERP and is never stored
-          or sent to GEU Trace.
-        </T>
-        <Button title="Log in with GEHU ERP" onPress={() => router.push('/login')} disabled={!!busy} />
-        <Button
-          title="Try with sample data"
-          kind="secondary"
-          loading={busy === 'sample'}
-          disabled={!!busy}
-          onPress={() => attempt('sample', async () => signInStudent(await fetchProfileNow('sample'), 'sample'))}
-        />
-      </Card>
+        <Animated.View entering={FadeInDown.duration(320)} style={{ gap: Spacing.three }}>
+          <T kind="title" style={{ fontSize: 32, lineHeight: 38 }}>Know where you stand before you skip a class</T>
+          <T color={t.textSecondary}>
+            Attendance, timetable, marks and exams from your GEHU ERP account, worked out on your phone. Every answer
+            shows where it came from.
+          </T>
+        </Animated.View>
 
-      <Card>
-        <T kind="heading">Teachers</T>
-        <T kind="small">Faculty login through the ERP comes next; a demo teacher account is used for now.</T>
-        <Button title="Continue as demo teacher" kind="secondary" loading={busy === 'fac-demo'} disabled={!!busy}
-          onPress={() => attempt('fac-demo', () => signInDemo('fac-demo'))} />
-      </Card>
+        <Animated.View entering={FadeInDown.duration(320).delay(80)}>
+          <Preview />
+        </Animated.View>
 
-      <ErrorText error={error} />
+        <View style={{ flex: 1 }} />
 
-      <Pressable onPress={() => setShowDev((v) => !v)}>
-        <T kind="small" color={t.primary}>{showDev ? 'Hide developer accounts' : 'Developer accounts'}</T>
-      </Pressable>
-      {showDev &&
-        DEV.map((d) => (
-          <Button key={d.id} title={d.label} kind="secondary" loading={busy === d.id} disabled={!!busy}
-            onPress={() => attempt(d.id, () => signInDemo(d.id))} />
-        ))}
-      <T kind="small">Server: {API_URL}</T>
-    </Screen>
+        <View style={{ gap: Spacing.three }}>
+          <ErrorText error={error} />
+          <Button title="Log in with GEHU ERP" onPress={() => router.push('/login')} disabled={!!busy} />
+          <Button
+            title="Look around with sample data"
+            kind="secondary"
+            loading={busy === 'sample'}
+            disabled={!!busy}
+            onPress={() => attempt('sample', async () => signInStudent(await fetchProfileNow('sample'), 'sample'))}
+          />
+          <T kind="caption" center>Your ERP password goes only to the ERP, never to GEU Trace. You can choose to save it on this phone.</T>
+          <Press onPress={() => attempt('fac-demo', () => signInDemo('fac-demo'))} disabled={!!busy}
+            style={{ alignSelf: 'center', paddingVertical: Spacing.two }}>
+            {busy === 'fac-demo' ? <ActivityIndicator color={t.primary} />
+              : <T kind="label" color={t.primary}>I&apos;m a teacher</T>}
+          </Press>
+          <Press onPress={() => setShowDev((v) => !v)} haptics={false}
+            style={{ alignSelf: 'center', paddingVertical: Spacing.one }}>
+            <T kind="caption">{showDev ? 'Hide test accounts' : 'Test accounts'}</T>
+          </Press>
+          {showDev && (
+            <View style={{ gap: Spacing.two }}>
+              <List>
+                {DEV.map((d) => (
+                  <Row key={d.id} title={d.label} onPress={busy ? undefined : () => attempt(d.id, () => signInDemo(d.id))}
+                    right={busy === d.id ? <ActivityIndicator color={t.primary} /> : undefined} />
+                ))}
+              </List>
+              <T kind="caption" center>Server {API_URL}</T>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

@@ -31,10 +31,12 @@ export ANDROID_HOME=~/Android/Sdk
 ```bash
 cd apps/student
 npx expo prebuild --platform android      # only after app.json / native dependency changes
-cd android && NODE_ENV=production ./gradlew assembleRelease
+cd android && NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 The release build is signed with the debug keystore (fine for a demo, not for the Play Store).
+`-PreactNativeArchitectures=arm64-v8a` builds only for real modern phones (much faster, ~1/3 the size);
+drop it to also build x86/x86_64 for emulators and 32-bit ARM.
 
 ## Backend address
 The app calls `EXPO_PUBLIC_API_URL`, default `http://localhost:8000`, fixed **at build time**.

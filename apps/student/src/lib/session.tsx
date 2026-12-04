@@ -2,13 +2,13 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { api, setApiAuth } from './api';
-import { forgetSession } from './erp/client';
+import { forgetSession, logoutErp } from './erp/client';
 import type { Profile } from './erp/normalize';
 import { ErpDataProvider, type DataMode } from './erp/store';
 import type { Identity } from './types';
 
 // What is remembered on the phone (OS keystore): the GEU Trace session token and which data mode.
-// The ERP password is never stored anywhere.
+// The ERP password is not kept here; if the student chooses, lib/saved-login.ts keeps it in the keystore.
 const KEY = 'geu.auth.v2';
 type Saved = { kind: 'student'; token: string; mode: DataMode } | { kind: 'demo'; userId: string };
 
@@ -60,6 +60,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await api.signOut().catch(() => undefined);
     setApiAuth(null);
+    await logoutErp(); // also end the ERP session on this phone, like the ERP website's Log out
     forgetSession();
     setUser(null);
     setMode(null);

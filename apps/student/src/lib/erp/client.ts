@@ -73,6 +73,7 @@ async function send(method: 'GET' | 'POST', path: string, body?: unknown): Promi
   }
   if (res.status === 401) {
     sessionEnded = true;
+    console.warn(`[erp] 401 on ${method} ${path}`); // path and status only: never bodies or cookies
     throw new ErpError('session', 'Your ERP session has ended. Please log in again.');
   }
   const text = await res.text();
@@ -135,7 +136,24 @@ function deviceInfo() {
   };
 }
 
+/**
+ * End the ERP session on this phone, as the ERP website's own Log out does (POST /Auth/Logout).
+ * Used on sign-out and before a new login, so switching accounts never collides with an old session.
+ */
+export async function logoutErp(): Promise<void> {
+  try {
+    await ensureXsrf();
+    await raw('POST', '/Auth/Logout');
+  } catch {
+    // Already logged out, or the ERP is unreachable: nothing to end.
+  }
+  xsrf = null;
+  sessionEnded = true;
+}
+
 export async function login(userId: string, password: string, captchaId: string, captchaText: string): Promise<LoginResponse> {
+  // A leftover session (another account, or an old one) makes the ERP refuse the new login.
+  await logoutErp();
   await ensureXsrf();
   // The handshake token is valid for ~30 s, so fetch it right before logging in.
   const challenge = (await raw('POST', '/Auth/PreLoginChallenge')) as ChallengeResponse;
@@ -186,6 +204,74 @@ export async function call<T>(path: string, body: unknown = {}): Promise<T> {
     if (e instanceof ErpError && e.kind === 'csrf') return attempt();
     throw e;
   }
+}
+
+/**
+ * A document the ERP returns as a PDF (ID card, fee receipt, admit card, marksheet). Same session,
+ * headers and one-at-a-time queue as every other call; returns the raw bytes.
+ */
+export async function callPdf(path: string, body: unknown = {}): Promise<ArrayBuffer> {
+  if (sessionEnded) throw new ErpError('session', 'Your ERP session has ended. Please log in again.');
+  const attempt = async () => {
+    await ensureXsrf();
+    const run = () => sendPdf(path, body);
+    const next = queue.then(run);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+  try {
+    return await attempt();
+  } catch (e) {
+    if (e instanceof ErpError && e.kind === 'csrf') return attempt();
+    throw e;
+  }
+}
+
+async function sendPdf(path: string, body: unknown): Promise<ArrayBuffer> {
+  const used = xsrf;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/pdf, application/json',
+        Origin: `https://${ERP_HOST}`,
+        Referer: `https://${ERP_HOST}/`,
+        'Content-Type': 'application/json',
+        ...(used ? { 'X-XSRF-TOKEN': used } : {}),
+      },
+      body: JSON.stringify(body ?? {}),
+    });
+  } catch {
+    throw new ErpError('network', 'Could not reach the university ERP. Check your connection, or the ERP may be down.');
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 401) {
+    sessionEnded = true;
+    throw new ErpError('session', 'Your ERP session has ended. Please log in again.');
+  }
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.includes('pdf')) {
+    // The ERP answers errors (not eligible, session, CSRF) as JSON with a message.
+    const text = await res.text();
+    if (res.status === 403 && /csrf/i.test(text)) {
+      if (xsrf === used) xsrf = null;
+      throw new ErpError('csrf', 'Security token expired. Please try again.');
+    }
+    let msg: string | undefined;
+    try {
+      msg = (JSON.parse(text) as ErpFlag)?.Msg;
+    } catch {
+      msg = undefined;
+    }
+    throw new ErpError('rejected', msg || `The ERP did not return the document (HTTP ${res.status}).`);
+  }
+  return res.arrayBuffer();
 }
 
 export function forgetSession() {

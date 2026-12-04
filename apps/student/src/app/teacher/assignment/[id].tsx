@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Button, Card, Empty, ErrorText, Field, Pill, Screen, StatusPill, T, formatDate, useLoad } from '@/components/ui';
+import { Button, Card, Empty, ErrorText, Field, List, Pill, Row, Screen, Section, Skeleton, StatusPill, T, useLoad } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -15,7 +15,7 @@ function CopyPairCard({ p }: { p: SimilarityPair }) {
   return (
     <Card>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two }}>
-        <T kind="heading" style={{ flex: 1 }}>{p.student_a} ↔ {p.student_b}</T>
+        <T kind="heading" style={{ flex: 1 }}>{p.student_a} and {p.student_b}</T>
         <T kind="heading" color={color}>{Math.round(p.score * 100)}%</T>
       </View>
       <Pill text={p.identical_file ? 'Identical file uploaded' : p.level === 'high' ? 'Very similar' : 'Similar'}
@@ -23,25 +23,19 @@ function CopyPairCard({ p }: { p: SimilarityPair }) {
       {p.questions.map((q) => (
         <View key={q.question_id} style={{ gap: 4 }}>
           <T kind="small" style={{ fontWeight: '700' }}>
-            {q.question_id} · {Math.round(q.score * 100)}% of the shorter answer matches
+            {q.question_id}: {Math.round(q.score * 100)}% of the shorter answer matches
           </T>
           {q.passages.map((x, i) => (
             <View key={i} style={{ borderLeftWidth: 3, borderLeftColor: color, paddingLeft: Spacing.two }}>
-              <T kind="small" style={{ fontStyle: 'italic' }}>“{x}”</T>
+              <T kind="small">“{x}”</T>
             </View>
           ))}
         </View>
       ))}
-      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-        <View style={{ flex: 1 }}>
-          <Button title={`Open ${p.student_a}`} kind="secondary"
-            onPress={() => router.push(`/teacher/review/${p.submission_a}`)} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button title={`Open ${p.student_b}`} kind="secondary"
-            onPress={() => router.push(`/teacher/review/${p.submission_b}`)} />
-        </View>
-      </View>
+      <List>
+        <Row title={`${p.student_a}'s script`} onPress={() => router.push(`/teacher/review/${p.submission_a}`)} />
+        <Row title={`${p.student_b}'s script`} onPress={() => router.push(`/teacher/review/${p.submission_b}`)} />
+      </List>
     </Card>
   );
 }
@@ -76,7 +70,7 @@ function SchemeCard({ assignmentId, q, graded, onSaved }: {
         <T kind="small">{q.max_marks} marks{q.partial_marks ? '' : ' · no partial'}</T>
       </View>
       <T>{q.question_text}</T>
-      {q.key_points_drafted && <Pill text="Key points drafted by AI · please check" color={t.warning} />}
+      {q.key_points_drafted && <Pill text="Drafted by AI, please check" color={t.warning} />}
       {draft === null ? (
         <>
           {q.key_points.length === 0 && (
@@ -121,7 +115,6 @@ function SchemeCard({ assignmentId, q, graded, onSaved }: {
 }
 
 export default function TeacherAssignment() {
-  const t = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, refreshing, refresh } = useLoad(
     async () => {
@@ -137,69 +130,70 @@ export default function TeacherAssignment() {
     return (
       <Screen>
         <ErrorText error={error} />
+        {!error && <Skeleton height={200} radius={16} />}
       </Screen>
     );
   }
   const { assignment: a, subs, similar } = data;
   const gradedCount = subs.filter((s) => s.status === 'graded').length;
+  const due = new Date(a.deadline).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short',
+    hour: 'numeric', minute: '2-digit' });
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <Stack.Screen options={{ title: a.course_code }} />
-      <View style={{ gap: Spacing.one }}>
+      <View style={{ gap: Spacing.two }}>
         <T kind="title">{a.title}</T>
         <T kind="small">
-          For {a.targets.map((s) => `${s.programme} S${s.semester} ${s.section}`).join(', ')} · due {formatDate(a.deadline)}
+          Section {a.targets.map((s) => s.section).join(' and ')}, {a.targets[0]?.programme} semester {a.targets[0]?.semester}.
+          Due {due}.
         </T>
       </View>
 
-      <T kind="label">Marking scheme</T>
-      {a.scheme.map((q) => (
-        <SchemeCard key={q.question_id} assignmentId={a.assignment_id} q={q}
-          graded={subs.some((x) => x.status === 'graded')} onSaved={refresh} />
-      ))}
+      <Section title={`Submissions${subs.length ? ` (${subs.length})` : ''}`}>
+        {subs.length === 0 ? (
+          <Card><Empty text="No submissions yet. Scripts appear here as students upload them." /></Card>
+        ) : (
+          <List>
+            {subs.map((s) => (
+              <Row
+                key={s.submission_id}
+                title={s.student_name}
+                subtitle={<View style={{ paddingTop: 4 }}><StatusPill status={s.status} approved={s.approved} /></View>}
+                value={s.total_marks != null && s.status === 'graded'
+                  ? `${s.total_marks} / ${s.max_marks}` : undefined}
+                onPress={s.status === 'graded' || s.status === 'failed'
+                  ? () => router.push(`/teacher/review/${s.submission_id}`) : undefined}
+              />
+            ))}
+          </List>
+        )}
+      </Section>
 
-      <T kind="label">Copy check</T>
-      {gradedCount < 2 ? (
-        <Empty text="Runs once at least two scripts are graded." />
-      ) : similar.length === 0 ? (
-        <Card>
-          <T kind="small">No suspiciously similar answers among {gradedCount} graded scripts.</T>
-        </Card>
-      ) : (
-        <>
-          <T kind="small">
-            {similar.length} pair{similar.length === 1 ? '' : 's'} to look at. Text from the question, the key points
-            and phrasing most of the class used is not counted. This is a pointer, not a verdict.
-          </T>
-          {similar.map((p) => (
-            <CopyPairCard key={`${p.submission_a}:${p.submission_b}`} p={p} />
-          ))}
-        </>
-      )}
+      <Section title="Copy check">
+        {gradedCount < 2 ? (
+          <Card><Empty text="Runs once at least two scripts are graded" /></Card>
+        ) : similar.length === 0 ? (
+          <Card><T kind="small">No suspiciously similar answers among {gradedCount} graded scripts.</T></Card>
+        ) : (
+          <>
+            <T kind="small">
+              Text from the question, the key points and phrasing most of the class used is not counted. A match is a
+              reason to look, not a verdict.
+            </T>
+            {similar.map((p) => (
+              <CopyPairCard key={`${p.submission_a}:${p.submission_b}`} p={p} />
+            ))}
+          </>
+        )}
+      </Section>
 
-      <T kind="label">Submissions ({subs.length})</T>
-      {subs.length === 0 && <Empty text="No submissions yet." />}
-      {subs.map((s) => (
-        <Card
-          key={s.submission_id}
-          onPress={s.status === 'graded' || s.status === 'failed' ? () => router.push(`/teacher/review/${s.submission_id}`) : undefined}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <T kind="heading">{s.student_name}</T>
-            {s.total_marks != null && s.status === 'graded' && (
-              <T kind="heading" color={s.approved ? t.success : t.accent}>
-                {s.total_marks} / {s.max_marks}
-              </T>
-            )}
-          </View>
-          <StatusPill status={s.status} approved={s.approved} />
-          <T kind="small">
-            {formatDate(s.submitted_at)} · {s.page_count} page{s.page_count === 1 ? '' : 's'}
-            {s.engine ? ` · ${s.engine}` : ''}
-          </T>
-          {s.error && <T kind="small" color={t.danger}>{s.error}</T>}
-        </Card>
-      ))}
+      <Section title="Marking scheme">
+        {a.scheme.map((q) => (
+          <SchemeCard key={q.question_id} assignmentId={a.assignment_id} q={q}
+            graded={subs.some((x) => x.status === 'graded')} onSaved={refresh} />
+        ))}
+      </Section>
       <ErrorText error={error} />
     </Screen>
   );

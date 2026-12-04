@@ -5,6 +5,12 @@ import { call, ErpError } from './client';
 import {
   attendanceFrom,
   examsFrom,
+  feesFrom,
+  extrasFrom,
+  installmentsFrom,
+  paymentsFrom,
+  receiptsFrom,
+  todayFrom,
   holidaysFrom,
   marksFrom,
   noticesFrom,
@@ -13,6 +19,12 @@ import {
   timetableFrom,
   type Attendance,
   type Exam,
+  type FeeReceipt,
+  type Fees,
+  type InstallmentPlan,
+  type Payment,
+  type ProfileExtras,
+  type TodayPeriod,
   type Holiday,
   type Notice,
   type Profile,
@@ -20,11 +32,18 @@ import {
   type SubjectMarks,
   type Timetable,
 } from './normalize';
-import { sampleAttendance, sampleExams, sampleMarks, sampleMenu, sampleResults, sampleTimetable } from './sample';
-import type { MenuDataResponse, MidMarksResponse } from './types';
+import {
+  sampleAttendance, sampleExams, sampleExtras, sampleFees, sampleInstallments, sampleMarks, sampleMenu, samplePayments,
+  sampleReceipts, sampleResults, sampleTimetable, sampleToday,
+} from './sample';
+import type {
+  DashboardDataResponse, FeeDueDateResponse, FeeHeadResponse, InstallmentResponse, MenuDataResponse, MidMarksResponse,
+  ReceiptListResponse, TodayAttendanceResponse, TransactionListResponse,
+} from './types';
 
 export type DataMode = 'erp' | 'sample';
-export type Source = 'menu' | 'attendance' | 'timetable' | 'results' | 'marks' | 'exams';
+export type Source = 'menu' | 'attendance' | 'timetable' | 'results' | 'marks' | 'exams' | 'fees' | 'receipts'
+  | 'payments' | 'installments' | 'today' | 'extras';
 
 const HOUR = 3600_000;
 const TTL: Record<Source, number> = {
@@ -34,6 +53,12 @@ const TTL: Record<Source, number> = {
   results: 24 * HOUR,
   marks: 24 * HOUR,
   exams: 6 * HOUR,
+  fees: 6 * HOUR,
+  receipts: 24 * HOUR,
+  payments: 24 * HOUR,
+  installments: 24 * HOUR,
+  today: HOUR / 4,
+  extras: 24 * 7 * HOUR,
 };
 export const SOURCE_LABEL: Record<Source, string> = {
   menu: 'Profile & notices',
@@ -42,6 +67,12 @@ export const SOURCE_LABEL: Record<Source, string> = {
   results: 'Results',
   marks: 'Sessional marks',
   exams: 'Exam schedule',
+  fees: 'Fee balance',
+  receipts: 'Fee receipts',
+  payments: 'Payment history',
+  installments: 'Instalment plan',
+  today: "Today's attendance",
+  extras: 'Profile details',
 };
 const ATT_BODY = { uid: 0, UserLoginID: 0, BookID: 0, FSYID: 0, RegID: 0, SYID: 0 };
 
@@ -53,18 +84,21 @@ async function fetchSource(source: Source, mode: DataMode, semester: number): Pr
       case 'timetable': return sampleTimetable();
       case 'results': return sampleResults();
       case 'exams': return sampleExams();
+      case 'fees': return sampleFees();
+      case 'receipts': return sampleReceipts();
+      case 'payments': return samplePayments();
+      case 'installments': return sampleInstallments();
+      case 'today': return sampleToday();
+      case 'extras': return sampleExtras();
       case 'marks': return Object.fromEntries(Array.from({ length: semester }, (_, i) => [i + 1, sampleMarks(i + 1)]));
     }
   }
   switch (source) {
     case 'menu': {
       const r = await call<MenuDataResponse>('/studentlogin/Get_StudentMenu_Data');
-      // Keep only what we use. In particular, never store the student's photo.
+      // Kept in this phone's cache only (the photo too, for the profile card). Never sent to GEU Trace.
       return {
-        MStaffmenuinfo: (r.MStaffmenuinfo ?? []).map(({ ...p }) => {
-          delete (p as Record<string, unknown>).Photo;
-          return p;
-        }),
+        MStaffmenuinfo: r.MStaffmenuinfo ?? [],
         MDashboardCircular: r.MDashboardCircular ?? [],
         MHoliday: r.MHoliday ?? [],
       };
@@ -73,6 +107,17 @@ async function fetchSource(source: Source, mode: DataMode, semester: number): Pr
     case 'timetable': return call('/Student/StudentTimeTable_Fill', { ...ATT_BODY, TTID: 0 });
     case 'results': return call('/Student/StudentExamResult_GetSummary');
     case 'exams': return call('/Student/ScheduleSubject_Show', { RegID: 0 });
+    case 'fees': {
+      // The same reads the ERP's fee page makes to show the balance. We never start a payment.
+      const heads = await call<FeeHeadResponse>('/Student/OnlineFee_FillHead', { FeeType: 1, Duration: 1, HalfFullFee: 0 });
+      const due = await call<FeeDueDateResponse>('/Student/OnlineFee_GetDueDate').catch(() => ({}));
+      return { heads, due };
+    }
+    case 'receipts': return call('/Student/Receipt_GetList');
+    case 'payments': return call('/Student/TransactionHistory_GetList');
+    case 'installments': return call('/Student/FeeInstallment_GetData', { RegID: 0 });
+    case 'today': return call('/Student/Dashboard_GetTodayAttendance');
+    case 'extras': return call('/studentlogin/Get_StudentDashboardData');
     case 'marks': {
       const out: Record<number, MidMarksResponse> = {};
       for (let s = 1; s <= Math.max(1, semester); s++) {
@@ -92,24 +137,39 @@ export interface ErpSnapshot {
   results: SemesterResult[];
   marks: SubjectMarks[];
   exams: Exam[];
+  fees: Fees | null;
+  receipts: FeeReceipt[];
+  payments: Payment[];
+  installments: InstallmentPlan[];
+  today: TodayPeriod[] | null;
+  extras: ProfileExtras | null;
   fetchedAt: Partial<Record<Source, string>>;
 }
 
 const EMPTY: ErpSnapshot = {
   profile: null, holidays: [], notices: [], attendance: null, timetable: null,
-  results: [], marks: [], exams: [], fetchedAt: {},
+  results: [], marks: [], exams: [], fees: null, receipts: [], payments: [], installments: [], today: null, extras: null,
+  fetchedAt: {},
 };
 
 async function loadSnapshot(mode: DataMode): Promise<ErpSnapshot> {
   const k = (s: Source) => `${mode}:${s}`;
-  const [menu, att, tt, res, marks, exams] = await Promise.all([
+  const [menu, att, tt, res, marks, exams, fees, rec, pay, inst, today, extras] = await Promise.all([
     readCache<MenuDataResponse>(k('menu')),
     readCache<never>(k('attendance')),
     readCache<never>(k('timetable')),
     readCache<never>(k('results')),
     readCache<Record<string, MidMarksResponse>>(k('marks')),
     readCache<never>(k('exams')),
+    readCache<{ heads?: FeeHeadResponse; due?: FeeDueDateResponse }>(k('fees')),
+    readCache<ReceiptListResponse>(k('receipts')),
+    readCache<TransactionListResponse>(k('payments')),
+    readCache<InstallmentResponse>(k('installments')),
+    readCache<TodayAttendanceResponse>(k('today')),
+    readCache<DashboardDataResponse>(k('extras')),
   ]);
+  // "Today" is only today's: a cached copy from yesterday says nothing.
+  const todayFresh = today && new Date(today.fetchedAt).toDateString() === new Date().toDateString();
   return {
     profile: menu ? profileFrom(menu.value) : null,
     holidays: menu ? holidaysFrom(menu.value) : [],
@@ -119,9 +179,17 @@ async function loadSnapshot(mode: DataMode): Promise<ErpSnapshot> {
     results: res ? resultsFrom(res.value) : [],
     marks: marks ? Object.entries(marks.value).flatMap(([s, r]) => marksFrom(Number(s), r)) : [],
     exams: exams ? examsFrom(exams.value) : [],
+    fees: fees ? feesFrom(fees.value) : null,
+    receipts: rec ? receiptsFrom(rec.value) : [],
+    payments: pay ? paymentsFrom(pay.value) : [],
+    installments: inst ? installmentsFrom(inst.value) : [],
+    today: todayFresh && today ? todayFrom(today.value) : null,
+    extras: extras ? extrasFrom(extras.value) : null,
     fetchedAt: {
       menu: menu?.fetchedAt, attendance: att?.fetchedAt, timetable: tt?.fetchedAt,
-      results: res?.fetchedAt, marks: marks?.fetchedAt, exams: exams?.fetchedAt,
+      results: res?.fetchedAt, marks: marks?.fetchedAt, exams: exams?.fetchedAt, fees: fees?.fetchedAt,
+      receipts: rec?.fetchedAt, payments: pay?.fetchedAt, installments: inst?.fetchedAt, today: today?.fetchedAt,
+      extras: extras?.fetchedAt,
     },
   };
 }

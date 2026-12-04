@@ -119,6 +119,8 @@ export interface QAContext {
   results: { semester: number; sgpa: number | null; marks: string | null; result: string | null }[];
   marks: { semester: number; code: string; subject: string; marks: number | null; max_marks: number | null }[];
   exams: { code: string; name: string; exam_date: string; timing: string; room: string }[];
+  fees?: { balance: number; total_due: number; received: number; fine: number; scholarship: number;
+    due_date: string | null } | null;
   fetched_at: Record<string, string>;
 }
 

@@ -8,7 +8,9 @@ The deemed campus (`student.geu.ac.in`) runs the same build.
 ## Design
 - **Our own native login screen.** The student types their ERP ID, password and the CAPTCHA shown
   in the image. The app calls the ERP **directly from the phone**. The password goes only to the
-  ERP, is never stored, and never reaches the GEU Trace server.
+  ERP and never reaches the GEU Trace server. After a successful login the student may choose to
+  save ID + password for one or more accounts on the phone (Android Keystore / iOS Keychain, locked behind fingerprint or
+  screen lock where available); it then fills in with a fingerprint, and the CAPTCHA is still typed.
 - **We never get around the ERP's checks.** No CAPTCHA solving, no imitating the ERP's own website
   or app, no fake device fingerprint. Where an endpoint accepts only the ERP's own clients (see
   RefreshToken below), we do without it.
@@ -63,6 +65,33 @@ everything at once.
 | Sessional marks | `/Student/MidMarks_GetMarks` | `{RegID:0, YearSem:n, CourseID:0}` |
 | Exam schedule | `/Student/ScheduleSubject_Show` | `{RegID:0}` |
 | Notice PDF (base64) | `/studentlogin/Get_CircularFile` | `{CirID}` |
+
+Mapped from a second capture (2026-12-01):
+
+| What | Path | Body | Reply |
+|---|---|---|---|
+| Full profile + class coordinator, ABC ID | `/studentlogin/Get_StudentDashboardData` | `{}` | list of 1 profile |
+| Fee balance by head | `/Student/OnlineFee_FillHead` | `{FeeType:1,Duration:1,HalfFullFee:0}` | `HeadData[]`, `TotalDue/TotalReceive/TotalBalance/FineAmount` |
+| Fee due date | `/Student/OnlineFee_GetDueDate` | `{}` | `{PeriodType, DueDate dd/MM/yyyy}` |
+| Fee receipts | `/Student/Receipt_GetList` | `{}` | `Rows{ReceiptModeID, BookID, CombineReceiptNo, ReceiptDate, TotalAmount, Remarks}` |
+| Receipt PDF | `/Student/Receipt_PrintReceiptPdf` | `{RegID:0,UserLoginID:0,SYID:0,CollegeID:0,IsNewStudent:0,BookID,ReceiptModeID,ClientID:"022"}` | `application/pdf` |
+| Online payment history | `/Student/TransactionHistory_GetList` | `{}` | `Rows{Status SUCCESS/NOT COMPLETED, TransactionDate "dd/MM/yyyy HH:mm", Amount, FeeType, TransactionID, Session}` |
+| Instalment plan | `/Student/FeeInstallment_GetData` | `{RegID:0}` | `Rows{PlanType, YearSem, Date1..4, Installment1..4, Scholarship1..4, Receiving1..4, Balance1..4}` |
+| ID card PDF | `/Student/Dashboard_PrintIDCardPdf` | `{}` | `application/pdf` (StudentIDCard.pdf) |
+| Admit card eligibility | `/Student/AdmitCard_GetReportData` | `{RegID:0,UserLoginID:0,ExamType:1,YearSem:"<sem>",BackSettingID:0,MarksType:2}` | `{IsEligible, Reason, Message, Balance}` |
+| Admit card PDF | `/Student/AdmitCard_PrintAdmitCardPdf` | same as above | `application/pdf` |
+| Marksheet / grade card PDF | `/Student/StudentExamResult_Marksheet`, `..._GradeMarksheet` | `{YearSem:n}` | `application/pdf` |
+| Today's classes, marked | `/Student/Dashboard_GetTodayAttendance` | `{}` | `[{Period, Duration "16:00 - 16:55", Subject, SubjectCode, EmployeeName, Attendance P/A/"N.M."}]` |
+
+- PDF calls use exactly the same headers and session as JSON calls; errors come back as JSON `{Flag, Msg}`.
+- **Log out:** `POST /Auth/Logout {}` (found in the ERP's own JS). Called on sign-out and before every
+  login: without it, logging into a second account while the first account's session cookie is still
+  on the phone fails (the ERP answers 401). It only ends the session; no data is changed.
+- The ERP's "Seating Arrangement" page is `ScheduleSubject_Show` (room per exam), already used.
+- **Not used on purpose:** `TransactionHistory_Reconcile` (it makes the ERP re-check pending
+  payments, a write) and anything under fee submission / challan creation. GEU Trace only reads.
+- Not yet used: `Dashboard_GetCourseWiseLectureSummary` (planned/taught/dropped lectures per course),
+  `MarksHistory_Show`, `IssuedMarksheet_Show` (401/403 in the capture), library books.
 
 Refresh TTLs in the app: profile 7 days; attendance and exams 6 h; timetable, results and marks
 1 day. Pull-to-refresh fetches everything.

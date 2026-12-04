@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 
-import { Button, Card, ErrorText, Field, Screen, T } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Button, Card, ErrorText, Field, Press, Screen, T } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -34,20 +34,11 @@ const key = (s: Section) => `${s.programme}|${s.semester}|${s.section}`;
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 999,
-        borderWidth: 1.5,
-        borderColor: t.primary,
-        backgroundColor: on ? t.primary : 'transparent',
-      }}>
-      <T kind="small" color={on ? t.onPrimary : t.primary} style={{ fontWeight: '700' }}>
-        {label}
-      </T>
-    </Pressable>
+    <Press onPress={onPress}
+      style={{ paddingHorizontal: 14, height: 38, borderRadius: Radius.pill, justifyContent: 'center',
+        backgroundColor: on ? t.primary : t.surface, borderWidth: on ? 0 : 0.5, borderColor: t.border }}>
+      <T kind="label" color={on ? t.onPrimary : t.textSecondary}>{label}</T>
+    </Press>
   );
 }
 
@@ -111,7 +102,7 @@ export default function NewAssignment() {
         {user?.sections.map((s) => (
           <Chip
             key={key(s)}
-            label={`${s.programme} S${s.semester} ${s.section}`}
+            label={`Section ${s.section}, sem ${s.semester}`}
             on={targets.has(key(s))}
             onPress={() =>
               setTargets((cur) => {
@@ -125,14 +116,14 @@ export default function NewAssignment() {
         ))}
       </View>
 
-      <T kind="label">Deadline (11:59 pm)</T>
+      <T kind="label">Due at 11:59 pm in</T>
       <View style={{ flexDirection: 'row', gap: Spacing.two }}>
         {DEADLINES.map((d) => (
           <Chip key={d.days} label={d.label} on={days === d.days} onPress={() => setDays(d.days)} />
         ))}
       </View>
 
-      <T kind="label">Questions and marking scheme</T>
+      <T kind="heading" style={{ paddingTop: Spacing.two }}>Questions</T>
       {questions.map((q, i) => (
         <Card key={i}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -155,7 +146,8 @@ export default function NewAssignment() {
           <Field label="Topics (comma separated)" value={q.topics} onChangeText={(v) => setQ(i, { topics: v })} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <T>Partial marks</T>
-            <Switch value={q.partial} onValueChange={(v) => setQ(i, { partial: v })} />
+            <Switch value={q.partial} onValueChange={(v) => setQ(i, { partial: v })}
+              trackColor={{ true: t.primary, false: t.track }} thumbColor="#FFFFFF" />
           </View>
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
             {STRICTNESS.map((s) => (

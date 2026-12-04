@@ -1,68 +1,86 @@
 import { router } from 'expo-router';
+import { ClipboardList, Plus } from 'lucide-react-native';
 import { View } from 'react-native';
 
-import { Button, Card, Empty, ErrorText, Screen, T, formatDate, useLoad } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Button, Card, Empty, ErrorText, Pill, Press, Screen, Skeleton, T, useLoad } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
 
-export default function TeacherHome() {
+function due(iso: string) {
+  const d = new Date(iso);
+  const days = Math.round((d.getTime() - Date.now()) / 86400000);
+  const when = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (days < 0) return `Closed ${when}`;
+  if (days === 0) return 'Due today';
+  return `Due ${when}`;
+}
+
+export default function TeacherAssignments() {
   const t = useTheme();
-  const { user, signOut } = useSession();
   const { data, error, refreshing, refresh } = useLoad(async () => {
-    const [assignments, queue] = await Promise.all([api.assignments(), api.reviewQueue()]);
-    const counts = await Promise.all(assignments.map((a) => api.submissions(a.assignment_id)));
-    return { assignments, queue, counts };
+    const assignments = await api.assignments();
+    const subs = await Promise.all(assignments.map((a) => api.submissions(a.assignment_id)));
+    return { assignments, subs };
   });
 
-  const pendingScripts = new Set(data?.queue.map((r) => r.submission_id)).size;
-
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
-      <View style={{ gap: Spacing.one }}>
-        <T kind="heading">{user?.name}</T>
-        <T kind="small">
-          Teaches {user?.sections.map((s) => `${s.programme} S${s.semester} ${s.section}`).join(', ')}
-        </T>
-      </View>
-
-      <Card style={{ borderColor: pendingScripts ? t.accent : t.border }}>
-        <T kind="label">Waiting for your review</T>
-        <T kind="title" color={pendingScripts ? t.accent : t.text}>{pendingScripts}</T>
-        <T kind="small">
-          script{pendingScripts === 1 ? '' : 's'} graded by the engine. No mark reaches a student until you approve it.
-        </T>
-      </Card>
-
-      <Button title="New assignment" onPress={() => router.push('/teacher/new')} />
-
-      <T kind="label">Your assignments</T>
+    <Screen
+      title="Assignments"
+      right={
+        <Press onPress={() => router.push('/teacher/new')} accessibilityLabel="New assignment"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.primary, borderRadius: Radius.pill,
+            paddingHorizontal: 14, height: 36 }}>
+          <Plus size={18} color={t.onPrimary} strokeWidth={2} />
+          <T kind="label" color={t.onPrimary} style={{ fontWeight: '600' }}>New</T>
+        </Press>
+      }
+      refreshing={refreshing}
+      onRefresh={refresh}>
       <ErrorText error={error} />
-      {data?.assignments.length === 0 && <Empty text="No assignments yet. Create one above." />}
-      {data?.assignments.map((a, i) => {
-        const subs = data.counts[i];
-        const pending = subs.filter((s) => s.status === 'graded' && !s.approved).length;
-        return (
-          <Card key={a.assignment_id} onPress={() => router.push(`/teacher/assignment/${a.assignment_id}`)}>
-            <T kind="heading">{a.title}</T>
-            <T kind="small">
-              {a.course_code} · for {a.targets.map((s) => s.section).join(', ')} · due {formatDate(a.deadline)}
-            </T>
-            <T kind="small" color={pending ? t.accent : t.textSecondary}>
-              {subs.length} submitted · {pending} to review · {subs.filter((s) => s.approved).length} approved
-            </T>
-          </Card>
-        );
-      })}
-      <Button
-        title="Sign out"
-        kind="secondary"
-        onPress={async () => {
-          await signOut();
-          router.replace('/');
-        }}
-      />
+      {!data ? (
+        <View style={{ gap: Spacing.two }}>
+          <Skeleton height={104} radius={16} />
+          <Skeleton height={104} radius={16} />
+        </View>
+      ) : data.assignments.length === 0 ? (
+        <Card>
+          <Empty icon={ClipboardList} text="No assignments yet. Create one and the class sees it right away."
+            action={<Button title="New assignment" onPress={() => router.push('/teacher/new')} />} />
+        </Card>
+      ) : (
+        data.assignments.map((a, i) => {
+          const subs = data.subs[i];
+          const toReview = subs.filter((s) => s.status === 'graded' && !s.approved).length;
+          const released = subs.filter((s) => s.approved).length;
+          return (
+            <Card key={a.assignment_id} onPress={() => router.push(`/teacher/assignment/${a.assignment_id}`)}>
+              <View style={{ gap: 2 }}>
+                <T kind="heading">{a.title}</T>
+                <T kind="small">
+                  {a.course_code}, section {a.targets.map((s) => s.section).join(' and ')}. {due(a.deadline)}
+                </T>
+              </View>
+              <View style={{ flexDirection: 'row', gap: Spacing.four, alignItems: 'center' }}>
+                <View>
+                  <T kind="heading" tabular>{subs.length}</T>
+                  <T kind="caption">submitted</T>
+                </View>
+                <View>
+                  <T kind="heading" tabular color={toReview ? t.danger : t.text}>{toReview}</T>
+                  <T kind="caption">to review</T>
+                </View>
+                <View>
+                  <T kind="heading" tabular>{released}</T>
+                  <T kind="caption">released</T>
+                </View>
+                <View style={{ flex: 1 }} />
+                {toReview > 0 && <Pill text="Needs you" color={t.danger} />}
+              </View>
+            </Card>
+          );
+        })
+      )}
     </Screen>
   );
 }

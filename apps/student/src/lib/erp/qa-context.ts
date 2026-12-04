@@ -12,6 +12,7 @@ export function toQAContext(s: ErpSnapshot): QAContext {
     results: s.fetchedAt.results,
     marks: s.fetchedAt.marks,
     exams: s.fetchedAt.exams,
+    fees: s.fetchedAt.fees,
   };
   for (const [k, v] of Object.entries(map)) if (v) fetched[k] = v;
   return {
@@ -27,6 +28,8 @@ export function toQAContext(s: ErpSnapshot): QAContext {
       semester: m.semester, code: m.code, subject: m.subject, marks: m.marks, max_marks: m.maxMarks,
     })),
     exams: s.exams.map((e) => ({ code: e.code, name: e.name, exam_date: e.date, timing: e.timing, room: e.room })),
+    fees: s.fees ? { balance: s.fees.balance, total_due: s.fees.totalDue, received: s.fees.totalReceived,
+      fine: s.fees.fine, scholarship: s.fees.scholarship, due_date: s.fees.dueDate } : null,
     fetched_at: fetched,
   };
 }

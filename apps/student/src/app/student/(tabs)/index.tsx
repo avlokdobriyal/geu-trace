@@ -1,118 +1,139 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { FileText, MessageCircle } from 'lucide-react-native';
+import { View, type ViewStyle } from 'react-native';
 
-import { Receipt, SampleBanner, SessionExpired, ago } from '@/components/erp-ui';
-import { Button, Card, Screen, T } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { SampleTag, SessionExpired, ago } from '@/components/erp-ui';
+import { IdCard } from '@/components/id-card';
+import { Bar, Card, List, Press, Row, Screen, Section, Skeleton, T, TextLink, useLoad } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { classesNeeded, percentText, meetsRule } from '@/lib/attendance';
+import { api } from '@/lib/api';
+import { classesCanSkip, classesNeeded, meetsRule } from '@/lib/attendance';
 import { SOURCE_LABEL, useErpData, type Source } from '@/lib/erp/store';
-import { useSession } from '@/lib/session';
+import { capital, daysUntil, inDays, shortDay, todayIso } from '@/lib/format';
+import { rupees } from '@/lib/money';
 
-function Tile({ title, value, sub, onPress, color }: {
-  title: string; value: string; sub?: string; onPress: () => void; color?: string;
+const pct1 = (a: number, t: number) => `${(Math.floor((a * 1000) / t) / 10).toFixed(1)}%`;
+
+/** One of the four things that need you. */
+function Tile({ label, value, sub, color, onPress, children, style }: {
+  label: string; value: string; sub?: string; color?: string; onPress: () => void; children?: React.ReactNode;
+  style?: ViewStyle;
 }) {
+  const t = useTheme();
   return (
-    <Card onPress={onPress} style={{ flex: 1, minWidth: 150 }}>
-      <T kind="label">{title}</T>
-      <T kind="heading" color={color}>{value}</T>
-      {!!sub && <T kind="small" numberOfLines={2}>{sub}</T>}
-    </Card>
+    <Press onPress={onPress} accessibilityLabel={`${label}: ${value}`} outerStyle={{ flex: 1 }}
+      style={[{ flex: 1, backgroundColor: t.surface, borderRadius: Radius.card, borderWidth: 0.5, borderColor: t.border,
+        padding: Spacing.three, gap: 6, minHeight: 112 }, style]}>
+      <T kind="label">{label}</T>
+      <T kind="heading" tabular color={color} style={{ fontSize: 24, lineHeight: 28 }} numberOfLines={1}>{value}</T>
+      {children}
+      {sub ? <T kind="caption" numberOfLines={2}>{sub}</T> : null}
+    </Press>
   );
 }
 
-export default function StudentHome() {
+export default function Home() {
   const t = useTheme();
-  const { user, signOut } = useSession();
   const { snapshot: s, syncing, errors, refresh } = useErpData();
   const p = s.profile;
 
-  const att = s.attendance;
-  const subj = att?.subjects ?? [];
-  const attended = subj.length ? subj.reduce((n, x) => n + x.attended, 0) : (att?.present ?? 0);
-  const held = subj.length ? subj.reduce((n, x) => n + x.total, 0) : (att?.totalLectures ?? 0);
-  const short = subj.filter((x) => !meetsRule(x.attended, x.total));
+  const work = useLoad(async () => {
+    const assignments = await api.assignments();
+    const mine = await Promise.all(assignments.map((a) => api.submissions(a.assignment_id)));
+    const now = Date.now();
+    return assignments
+      .map((a, i) => ({ a, submitted: mine[i].length > 0 }))
+      .filter((x) => !x.submitted && new Date(x.a.deadline).getTime() > now)
+      .sort((x, y) => x.a.deadline.localeCompare(y.a.deadline));
+  });
 
-  const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
-  const today = s.timetable?.days.find((d) => d.day.toLowerCase() === todayName.toLowerCase());
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const nextExam = [...s.exams].filter((e) => e.date >= todayIso).sort((a, b) => a.date.localeCompare(b.date))[0];
-  const latest = [...s.results].sort((a, b) => b.semester - a.semester)[0];
+  const subj = s.attendance?.subjects ?? [];
+  const attended = subj.length ? subj.reduce((n, x) => n + x.attended, 0) : (s.attendance?.present ?? 0);
+  const held = subj.length ? subj.reduce((n, x) => n + x.total, 0) : (s.attendance?.totalLectures ?? 0);
+  const ok = meetsRule(attended, held);
+
+  const today = todayIso();
+  const nextExam = [...s.exams].filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const fees = s.fees;
+  const notices = [...s.notices].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 3);
   const failed = (Object.keys(errors) as Source[]).filter((k) => errors[k]);
+  const due = work.data;
 
   return (
-    <Screen refreshing={syncing} onRefresh={() => refresh(true)}>
-      <SampleBanner />
+    <Screen safeTop refreshing={syncing} onRefresh={() => { refresh(true); work.refresh(); }} gap={Spacing.three + Spacing.one}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: Spacing.two }}>
+        <T kind="label">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</T>
+        <SampleTag />
+      </View>
+
       <SessionExpired />
-      <View style={{ gap: Spacing.one }}>
-        <T kind="title">{p?.name ?? user?.name}</T>
-        {p && (
-          <T kind="small">
-            {p.programme} · Semester {p.semester} · Section {p.section} · {p.studentId}
-          </T>
-        )}
-        <T kind="small">
-          {syncing ? 'Refreshing…' : `Synced ${ago(s.fetchedAt.attendance ?? s.fetchedAt.menu)} · pull down to refresh`}
-        </T>
-        {failed.length > 0 && (
-          <T kind="small" color={t.warning}>
-            Couldn&apos;t refresh {failed.map((f) => SOURCE_LABEL[f]).join(', ')}; showing saved data.
-          </T>
-        )}
+
+      {p ? <IdCard profile={p} onPress={() => router.push('/student/profile')} /> : <Skeleton height={190} radius={18} />}
+
+      <Press onPress={() => router.push('/student/ask')} accessibilityLabel="Ask a question"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three, height: 52, borderRadius: 26,
+          backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, paddingHorizontal: Spacing.three + 2 }}>
+        <MessageCircle size={20} color={t.text} strokeWidth={1.75} />
+        <T color={t.muted} style={{ flex: 1 }} numberOfLines={1}>Ask about attendance, fees, exams…</T>
+      </Press>
+
+      <View style={{ gap: Spacing.three - Spacing.one }}>
+        <View style={{ flexDirection: 'row', gap: Spacing.three - Spacing.one }}>
+          <Tile
+            label="Attendance"
+            value={held ? pct1(attended, held) : '—'}
+            color={held && !ok ? t.danger : undefined}
+            sub={!held ? 'Nothing recorded yet' : ok
+              ? `Can miss ${classesCanSkip(attended, held)} more` : `Attend the next ${classesNeeded(attended, held)}`}
+            onPress={() => router.push('/student/attendance')}>
+            {held > 0 && <Bar value={attended / held} height={5} />}
+          </Tile>
+          <Tile
+            label="Fee due"
+            value={!fees ? '—' : fees.balance > 0 ? rupees(fees.balance) : 'Paid'}
+            color={fees && fees.balance > 0 ? t.danger : fees ? t.success : undefined}
+            sub={!fees ? 'Not synced yet' : fees.balance > 0
+              ? (fees.dueDate ? `By ${shortDay(fees.dueDate)}` : 'Pay on the ERP website') : 'Nothing pending'}
+            onPress={() => router.push('/student/fees')}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', gap: Spacing.three - Spacing.one }}>
+          <Tile
+            label="Assignments"
+            value={!due ? '—' : due.length ? `${due.length} due` : 'All done'}
+            color={due && due.length ? t.text : due ? t.success : undefined}
+            sub={!due ? (work.error ? 'Server not reachable' : 'Loading…')
+              : due.length ? `Next: ${new Date(due[0].a.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                : 'Nothing to submit'}
+            onPress={() => router.push('/student/assignments')}
+          />
+          <Tile
+            label="Next exam"
+            value={nextExam ? new Date(`${nextExam.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'None'}
+            sub={nextExam ? `${capital(inDays(daysUntil(nextExam.date)))}: ${nextExam.name}` : 'No schedule yet'}
+            onPress={() => router.push('/student/exams')}
+          />
+        </View>
       </View>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
-        <Tile
-          title="Attendance"
-          value={held ? percentText(attended, held) : 'No lectures yet'}
-          sub={short.length ? `Short in ${short.map((x) => x.code || x.name).join(', ')}` :
-            held ? 'Above 75% everywhere' : 'Nothing recorded this semester'}
-          color={held && !meetsRule(attended, held) ? t.danger : undefined}
-          onPress={() => router.push('/student/attendance')}
-        />
-        <Tile
-          title="Today"
-          value={today?.periods.length ? `${today.periods.length} class${today.periods.length > 1 ? 'es' : ''}` : 'No classes'}
-          sub={today?.periods.map((x) => x.name).join(', ')}
-          onPress={() => router.push('/student/timetable')}
-        />
-        <Tile
-          title="Results"
-          value={latest?.sgpa != null ? `SGPA ${latest.sgpa.toFixed(2)}` : '—'}
-          sub={latest ? `Semester ${latest.semester}` : undefined}
-          onPress={() => router.push('/student/results')}
-        />
-        <Tile
-          title="Next exam"
-          value={nextExam ? new Date(`${nextExam.date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'None'}
-          sub={nextExam?.name}
-          onPress={() => router.push('/student/exams')}
-        />
-      </View>
+      <Section title="Important notices" action={<TextLink title="All" onPress={() => router.push('/student/notices')} />}>
+        {notices.length === 0 ? (
+          <Card><T kind="small">No notices synced yet.</T></Card>
+        ) : (
+          <List>
+            {notices.map((n) => (
+              <Row key={n.id} icon={n.hasFile ? FileText : undefined} title={n.subject} numberOfLines={2}
+                subtitle={n.date ? shortDay(n.date) : undefined} onPress={() => router.push('/student/notices')} />
+            ))}
+          </List>
+        )}
+      </Section>
 
-      {short.length > 0 && (
-        <Card style={{ borderColor: t.danger }}>
-          <T kind="heading" color={t.danger}>Below 75%</T>
-          {short.map((x) => (
-            <T key={x.code || x.name}>
-              {x.name}: {percentText(x.attended, x.total)} · attend the next {classesNeeded(x.attended, x.total)} to recover
-            </T>
-          ))}
-          <Receipt source="attendance" />
-        </Card>
-      )}
-
-      <Button title="Ask about my attendance, marks or exams" onPress={() => router.push('/student/ask')} />
-      <Button title="Assignments" kind="secondary" onPress={() => router.push('/student/assignments')} />
-      <Button title={`Notices (${s.notices.length})`} kind="secondary" onPress={() => router.push('/student/notices')} />
-      <Button
-        title="Sign out"
-        kind="secondary"
-        onPress={async () => {
-          await signOut();
-          router.replace('/');
-        }}
-      />
+      <T kind="caption" center>
+        {syncing ? 'Refreshing from the ERP…' : `Synced ${ago(s.fetchedAt.attendance ?? s.fetchedAt.menu)}. Pull down to refresh.`}
+        {failed.length > 0 && `\nCouldn't refresh ${failed.map((f) => SOURCE_LABEL[f].toLowerCase()).join(', ')}; showing saved data.`}
+      </T>
     </Screen>
   );
 }
