@@ -59,6 +59,17 @@ class ExamSlot(BaseModel):
     room: str = ""
 
 
+class FeeStatus(BaseModel):
+    """The student's fee balance as the ERP shows it (read only; GEU Trace never takes payments)."""
+
+    balance: float
+    total_due: float
+    received: float
+    fine: float = 0
+    scholarship: float = Field(0, description="what scholarships and concessions covered")
+    due_date: date | None = None
+
+
 class QAContext(BaseModel):
     today: date
     attendance: list[SubjectAttendance] = Field(default_factory=list)
@@ -67,6 +78,7 @@ class QAContext(BaseModel):
     results: list[SemesterResult] = Field(default_factory=list)
     marks: list[SubjectMarks] = Field(default_factory=list)
     exams: list[ExamSlot] = Field(default_factory=list)
+    fees: FeeStatus | None = None
     fetched_at: dict[str, datetime] = Field(
         default_factory=dict, description="per source ('attendance', 'timetable', ...) when it was synced")
 

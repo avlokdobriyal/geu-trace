@@ -36,14 +36,14 @@ def fixed(intent: Intent):
 
 def test_pct_never_rounds_up_to_75():
     from fractions import Fraction
-    assert pct(Fraction(2999, 4000)) == "74.97%"
-    assert pct(Fraction(3, 4)) == "75.00%"
+    assert pct(Fraction(2999, 4000)) == "74.9%"
+    assert pct(Fraction(3, 4)) == "75.0%"
 
 
 def test_skip_question_is_computed_and_cited():
     a = answer("can I skip 3 BI classes", CTX, fixed(Intent(intent="attendance_skip", subject="TCS726", count=3)))
-    assert "30 of 40" in a.answer and "75.00%" in a.answer       # now exactly 75%
-    assert "69.76%" in a.answer and "below 75%" in a.answer       # 30/43, rounded down
+    assert "30 of 40" in a.answer and "75.0%" in a.answer       # now exactly 75%
+    assert "69.7%" in a.answer and "below 75%" in a.answer       # 30/43, rounded down
     sources = {c.source for c in a.citations}
     assert "erp:attendance" in sources and "erp:exams" in sources
     att = next(c for c in a.citations if c.source == "erp:attendance")
@@ -52,7 +52,7 @@ def test_skip_question_is_computed_and_cited():
 
 def test_needed_and_remaining_lectures():
     a = answer("how many ACA classes do I need", CTX, fixed(Intent(intent="attendance_needed", subject="TCS704")))
-    assert "62.50%" in a.answer and "next 16 lectures" in a.answer  # (20+16)/(32+16) = 0.75
+    assert "62.5%" in a.answer and "next 16 lectures" in a.answer  # (20+16)/(32+16) = 0.75
 
 
 def test_remaining_lectures_counts_timetable_minus_holidays():
@@ -99,5 +99,19 @@ def client(tmp_path):
 def test_qa_endpoint_students_only(client):
     body = {"question": "can I skip one BI class?", "context": CTX.model_dump(mode="json")}
     r = client.post("/qa", json=body, headers={"X-User-Id": "stu-c1"})
-    assert r.status_code == 200 and "73.17%" in r.json()["answer"]  # 30/41
+    assert r.status_code == 200 and "73.1%" in r.json()["answer"]  # 30/41
     assert client.post("/qa", json=body, headers={"X-User-Id": "fac-demo"}).status_code == 403
+
+
+def test_fee_due_is_read_from_the_record_and_cited():
+    from geu_contracts.rag import FeeStatus
+    ctx = CTX.model_copy(update={"fees": FeeStatus(balance=12500, total_due=97500, received=85000,
+                                                   due_date=date(2026, 12, 15))})
+    a = answer("kitni fees baaki hai?", ctx, fixed(Intent(intent="fee_due")))
+    assert "₹12,500 is due" in a.answer and "₹97,500" in a.answer and "15 Dec 2026" in a.answer
+    covered = ctx.model_copy(update={"fees": FeeStatus(balance=0, total_due=211300, received=131030, scholarship=80270)})
+    assert "a scholarship covered ₹80,270" in answer("fees?", covered, fixed(Intent(intent="fee_due"))).answer
+    assert a.citations[0].source == "erp:fees"
+    paid = ctx.model_copy(update={"fees": FeeStatus(balance=0, total_due=150000, received=150000)})
+    assert "Nothing is due" in answer("fees?", paid, fixed(Intent(intent="fee_due"))).answer
+    assert "₹1,50,000" in answer("fees?", paid, fixed(Intent(intent="fee_due"))).answer

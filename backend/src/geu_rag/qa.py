@@ -24,6 +24,7 @@ IntentName = Literal[
     "sgpa",                # SGPA of a semester (or all)
     "subject_marks",       # marks in a subject
     "next_exam",           # when is my (next) exam
+    "fee_due",             # how much fee is due, and by when
     "unknown",
 ]
 
@@ -50,6 +51,7 @@ Intents:
 - sgpa: SGPA / result of a semester -> semester (null for all or latest)
 - subject_marks: marks in a subject -> subject, semester if given
 - next_exam: when an exam is -> subject (null for the next exam of any subject)
+- fee_due: fee balance, how much is pending, fee due date ("kitni fees baaki hai?")
 - unknown: anything else
 
 subject must be one of these codes exactly, or null when no single subject is meant:
@@ -68,8 +70,8 @@ def gemini_parser(call_json: Callable) -> IntentParser:
 # ---- helpers -----------------------------------------------------------------------------------
 
 def pct(f: Fraction) -> str:
-    """Percentage rounded DOWN to 2 places, so 74.999% is never shown as 75%."""
-    return f"{floor(f * 10000) / 100:.2f}%"
+    """Percentage rounded DOWN to 1 place, so 74.99% is never shown as 75%."""
+    return f"{floor(f * 1000) / 10:.1f}%"  # rounded down, one decimal, same as the app
 
 
 def subjects_of(ctx: QAContext) -> list[tuple[str, str]]:
@@ -167,7 +169,7 @@ def _attendance(intent: Intent, ctx: QAContext) -> AgentAnswer:
     if exam:
         left = remaining_lectures(ctx, a.code, a.name, exam.exam_date)
         if left is not None:
-            text += (f" About {left} more lecture{'s' if left != 1 else ''} are scheduled before the exam on "
+            text += (f" About {left} more {'lectures are' if left != 1 else 'lecture is'} scheduled before the exam on "
                      f"{exam.exam_date:%d %b} (timetable minus holidays).")
             citations += [cite(ctx, "timetable", "weekly timetable"),
                           cite(ctx, "exams", f"{exam.name}: {exam.exam_date:%d %b %Y}")]
@@ -234,4 +236,36 @@ def answer(question: str, ctx: QAContext, parse: IntentParser) -> AgentAnswer:
         return _marks(intent, ctx)
     if intent.intent == "next_exam":
         return _exam(intent, ctx)
+    if intent.intent == "fee_due":
+        return _fees(ctx)
     return AgentAnswer(answer=HELP, intent="unknown")
+
+
+def _rupees(x: float) -> str:
+    """Indian digit grouping: 123456 -> ₹1,23,456."""
+    whole = f"{round(x):d}"
+    head, tail = whole[:-3], whole[-3:]
+    groups = []
+    while len(head) > 2:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        groups.insert(0, head)
+    return "₹" + ",".join([*groups, tail])
+
+
+def _fees(ctx: QAContext) -> AgentAnswer:
+    f = ctx.fees
+    if f is None:
+        return AgentAnswer(answer="Your fee details haven't been synced yet. Open Fees and pull down to refresh.",
+                           intent="fee_due")
+    when = f" The due date is {f.due_date:%-d %b %Y}." if f.due_date else ""
+    covered = f" and a scholarship covered {_rupees(f.scholarship)}" if f.scholarship > 0 else ""
+    if f.balance <= 0:
+        text = f"Nothing is due. Of {_rupees(f.total_due)}, you paid {_rupees(f.received)}{covered}."
+    else:
+        fine = f", including a fine of {_rupees(f.fine)}" if f.fine > 0 else ""
+        text = (f"{_rupees(f.balance)} is due{fine}. Of {_rupees(f.total_due)}, you paid {_rupees(f.received)}{covered}."
+                f"{when} You can pay on the ERP website; GEU Trace never takes payments.")
+    return AgentAnswer(answer=text, intent="fee_due",
+                       citations=[cite(ctx, "fees", f"balance {_rupees(f.balance)} of {_rupees(f.total_due)}")])
