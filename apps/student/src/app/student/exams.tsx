@@ -9,7 +9,7 @@ import { call } from '@/lib/erp/client';
 import { useErpData } from '@/lib/erp/store';
 import { rupees } from '@/lib/money';
 import type { Exam } from '@/lib/erp/normalize';
-import { daysUntil, examTime, inDays, roomText, sentence, todayIso } from '@/lib/format';
+import { daysUntil, examAhead, examTime, inDays, roomText, sentence } from '@/lib/format';
 
 function DateBlock({ iso, dim }: { iso: string; dim?: boolean }) {
   const t = useTheme();
@@ -70,10 +70,9 @@ function AdmitCard({ semester }: { semester: number }) {
 
 export default function ExamsScreen() {
   const { snapshot: s, syncing, refresh } = useErpData();
-  const today = todayIso();
   const exams = [...s.exams].sort((a, b) => a.date.localeCompare(b.date));
-  const upcoming = exams.filter((e) => e.date >= today);
-  const past = exams.filter((e) => e.date < today).reverse();
+  const upcoming = exams.filter((e) => examAhead(e));
+  const past = exams.filter((e) => !examAhead(e)).reverse();
   const kind = upcoming[0]?.schedule ? sentence(upcoming[0].schedule) : null;
 
   return (

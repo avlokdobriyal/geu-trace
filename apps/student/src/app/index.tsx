@@ -17,6 +17,7 @@ const DEV = [
   { id: 'stu-c1', label: 'Demo student C1' },
   { id: 'stu-c1b', label: 'Second demo student C1' },
   { id: 'stu-c2', label: 'Demo student C2' },
+  { id: 'sample-01', label: 'Sample student 01 (demo class, real script)' },
 ];
 
 function home(user: Identity) {

@@ -65,3 +65,16 @@ export function initials(name: string): string {
 export function todayIso(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** Is this exam still ahead? Today's exam counts as done once its end time ("… - 03:00 PM") has passed. */
+export function examAhead(e: { date: string; timing: string }, now = new Date()): boolean {
+  const today = todayIso(now);
+  if (e.date !== today) return e.date > today;
+  const m = e.timing.match(/[-–]\s*(\d{1,2}):(\d{2})\s*([AP]M)?/i);
+  if (!m) return true;
+  let h = Number(m[1]);
+  const ap = m[3]?.toUpperCase();
+  if (ap === 'PM' && h < 12) h += 12;
+  if (ap === 'AM' && h === 12) h = 0;
+  return now.getHours() * 60 + now.getMinutes() < h * 60 + Number(m[2]);
+}

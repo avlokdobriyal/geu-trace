@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { classesCanSkip, classesNeeded, meetsRule } from '@/lib/attendance';
 import { SOURCE_LABEL, useErpData, type Source } from '@/lib/erp/store';
-import { capital, daysUntil, inDays, shortDay, todayIso } from '@/lib/format';
+import { capital, daysUntil, examAhead, inDays, shortDay } from '@/lib/format';
 import { rupees } from '@/lib/money';
 
 const pct1 = (a: number, t: number) => `${(Math.floor((a * 1000) / t) / 10).toFixed(1)}%`;
@@ -53,8 +53,7 @@ export default function Home() {
   const held = subj.length ? subj.reduce((n, x) => n + x.total, 0) : (s.attendance?.totalLectures ?? 0);
   const ok = meetsRule(attended, held);
 
-  const today = todayIso();
-  const nextExam = [...s.exams].filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const nextExam = [...s.exams].filter((e) => examAhead(e)).sort((a, b) => a.date.localeCompare(b.date))[0];
   const fees = s.fees;
   const notices = [...s.notices].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 3);
   const failed = (Object.keys(errors) as Source[]).filter((k) => errors[k]);

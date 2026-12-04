@@ -4,15 +4,14 @@ import { Bell, BookOpenCheck, CalendarClock, CalendarDays, GraduationCap } from 
 import { SampleTag } from '@/components/erp-ui';
 import { List, Row, Screen, Section } from '@/components/ui';
 import { useErpData } from '@/lib/erp/store';
-import { daysUntil, inDays, periodTime, shortDay, todayIso } from '@/lib/format';
+import { daysUntil, examAhead, inDays, periodTime, shortDay } from '@/lib/format';
 
 export default function Academics() {
   const { snapshot: s, syncing, refresh } = useErpData();
   const day = new Date().toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
   const periods = s.timetable?.days.find((d) => d.day.toLowerCase() === day)?.periods ?? [];
   const first = periods.map((p) => periodTime(p.label)?.start).filter(Boolean)[0];
-  const today = todayIso();
-  const upcoming = [...s.exams].filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const upcoming = [...s.exams].filter((e) => examAhead(e)).sort((a, b) => a.date.localeCompare(b.date));
   const latest = [...s.results].sort((a, b) => b.semester - a.semester)[0];
 
   return (
