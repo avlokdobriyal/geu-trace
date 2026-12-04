@@ -32,7 +32,8 @@ def test_copied_answer_is_flagged_and_own_answer_is_not():
     pairs = compare(answers, {"Q1": "What is a deadlock?"}, {})
     assert [(p.a, p.b) for p in pairs] == [("s1", "s2")]
     p = pairs[0]
-    assert p.score >= 0.7 and p.level == "high" and not p.identical_file
+    # One copied answer: flagged for a look; "very similar" needs several questions to match.
+    assert p.score >= 0.7 and p.level == "medium" and not p.identical_file
     assert any("process in the set" in x for x in p.questions[0].passages)
 
 
@@ -73,3 +74,17 @@ def test_endpoint_is_teacher_only_and_flags_the_same_file(tmp_path):
     pairs = client.get(f"/assignments/{aid}/similarity", headers=fac).json()
     assert len(pairs) == 1 and pairs[0]["identical_file"] and pairs[0]["level"] == "high"
     assert {pairs[0]["student_a"], pairs[0]["student_b"]} == {"Demo Student C1", "Demo Student C1 (2)"}
+
+
+def test_stock_phrases_in_short_answers_are_not_flagged():
+    a = Answer("s1", "Q21", "Supervised learning is a type of machine learning that uses labelled data")
+    b = Answer("s2", "Q21", "Supervised learning is a type of machine learning that maps inputs to outputs")
+    assert compare([a, b], {"Q21": "Define supervised learning."}, {}) == []
+
+
+def test_copying_across_several_questions_is_very_similar():
+    answers = [Answer("s1", "Q1", ORIGINAL), Answer("s2", "Q1", COPIED),
+               Answer("s1", "Q2", ORIGINAL + " Prevention needs ordering of locks."),
+               Answer("s2", "Q2", COPIED + " Prevention needs ordering of locks.")]
+    p = compare(answers, {}, {})[0]
+    assert p.level == "high" and len(p.questions) == 2

@@ -18,7 +18,11 @@ K = 10  # characters per k-gram (whitespace removed): about two words
 W = 6  # winnowing window: any shared run of K + W - 1 = 15 characters is always caught
 MIN_FINGERPRINTS = 6  # shorter answers are too short to call either way
 HIGH, MEDIUM = 0.7, 0.4
-MIN_PASSAGE_WORDS = 6
+MIN_PASSAGE_WORDS = 6  # shortest run worth quoting
+# A question only counts when the answers share an unbroken run of this many words. Short 2-mark
+# answers have few fingerprints, so a couple of stock phrases ("supervised learning is a type of
+# machine learning") would otherwise look like a high percentage (seen on real scripts).
+MIN_RUN_WORDS = 12  # real scripts: stock phrases were 8-9 words, the suspicious Q22 pair 14+
 
 
 def words(text: str) -> list[str]:
@@ -39,6 +43,12 @@ def fingerprints(text: str, k: int = K, w: int = W) -> set[int]:
         low = min(window)
         picked.add(low)
     return picked
+
+
+def longest_run(a: str, b: str) -> int:
+    wa, wb = words(a), words(b)
+    m = SequenceMatcher(None, wa, wb, autojunk=False).find_longest_match(0, len(wa), 0, len(wb))
+    return m.size
 
 
 def passages(a: str, b: str, limit: int = 3) -> list[str]:
@@ -73,7 +83,9 @@ class Pair:
 
     @property
     def level(self) -> str:
-        return "high" if self.identical_file or self.score >= HIGH else "medium"
+        # One matching answer is a reason to look; matching answers to several questions is not chance.
+        strong = sum(1 for q in self.questions if q.score >= HIGH)
+        return "high" if self.identical_file or strong >= 2 else "medium"
 
 
 def compare(answers: list[Answer], shared_text: dict[str, str], file_hashes: dict[str, str]) -> list[Pair]:
@@ -108,7 +120,7 @@ def compare(answers: list[Answer], shared_text: dict[str, str], file_hashes: dic
             if min(len(fx), len(fy)) < MIN_FINGERPRINTS:
                 continue
             score = len(fx & fy) / min(len(fx), len(fy))  # containment: catches a copy padded out
-            if score < MEDIUM:
+            if score < MEDIUM or longest_run(texts[x], texts[y]) < MIN_RUN_WORDS:
                 continue
             p = pair(x, y)
             a_text, b_text = (texts[x], texts[y]) if x == p.a else (texts[y], texts[x])

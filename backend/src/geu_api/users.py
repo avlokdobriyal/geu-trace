@@ -21,5 +21,9 @@ DEMO_USERS: dict[str, Identity] = {
         Identity(user_id="stu-c1", name="Demo Student C1", role=Role.STUDENT, sections=[CSE7_C1]),
         Identity(user_id="stu-c1b", name="Demo Student C1 (2)", role=Role.STUDENT, sections=[CSE7_C1]),
         Identity(user_id="stu-c2", name="Demo Student C2", role=Role.STUDENT, sections=[CSE7_C2]),
+        # Demo class for real handwritten scripts from a public dataset (scripts/seed_demo.py).
+        # Plain sample names on purpose: no invented real-sounding identities.
+        *[Identity(user_id=f"sample-{n:02d}", name=f"Sample student {n:02d}", role=Role.STUDENT, sections=[CSE7_C1])
+          for n in range(1, 13)],
     ]
 }

@@ -83,3 +83,25 @@ def test_validate_untraceable_evidence_lowers_confidence():
 def test_run_with_mock(pdf_bytes):
     result = run(MockEngine(), render_pdf(pdf_bytes), SCHEME, GradeMode.CROP)
     assert result.mode is GradeMode.CROP and len(result.regions) == 2 and len(result.grades) == 2
+
+
+def test_regions_are_stretched_to_the_next_answer_and_full_width():
+    from geu_contracts.engine import Box, PageImage, Region
+    from geu_engine.runner import fill_regions
+    page = PageImage(page_number=1, width=1000, height=2000, data=b"")
+    regions = [Region(question_id="Q2", page_number=1, box=Box(x0=100, y0=900, x1=700, y1=1100)),
+               Region(question_id="Q1", page_number=1, box=Box(x0=80, y0=200, x1=900, y1=500))]
+    out = {r.question_id: r.box for r in fill_regions(regions, [page])}
+    # Q1 now runs down to where Q2 starts (lines the model's box cut off are kept) ...
+    assert (out["Q1"].y0, out["Q1"].y1) == (200, 900)
+    # ... and the last answer on the page runs to the bottom margin; both span the page width.
+    assert out["Q2"].y0 == 900 and out["Q2"].y1 == 1970
+    assert out["Q1"].x0 == 20 and out["Q1"].x1 == 980
+
+
+def test_a_quote_of_list_lines_that_skips_lines_is_still_traceable():
+    from geu_engine.runner import quote_in_answer
+    read = "A few hyperparameters:\n- n-estimators\n- mean\n- media\n- neighbors\n- k - number of clusters"
+    assert quote_in_answer("- n-estimators\n- neighbors\n- k - number of clusters", read)
+    assert not quote_in_answer("- learning rate\n- neighbors", read)
+    assert not quote_in_answer("batch size", read)
