@@ -194,6 +194,7 @@ export default function Review() {
                     {onPage === g.question_id && (
                       <Animated.View entering={FadeIn.duration(180)}>
                         <PageView sid={sid} page={page} regions={(sub.regions ?? []).filter((x) => x.page_number === page)}
+                          size={sub.page_sizes?.[page - 1]}
                           selected={g.question_id} />
                       </Animated.View>
                     )}
@@ -210,7 +211,7 @@ export default function Review() {
 
             <Section title="Whole script">
               {Array.from({ length: sub.page_count }, (_, i) => i + 1).map((p) => (
-                <PageView key={p} sid={sid} page={p} regions={(sub.regions ?? []).filter((r) => r.page_number === p)}
+                <PageView key={p} sid={sid} page={p} regions={(sub.regions ?? []).filter((r) => r.page_number === p)} size={sub.page_sizes?.[p - 1]}
                   selected={onPage} />
               ))}
             </Section>

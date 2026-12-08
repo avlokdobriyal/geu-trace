@@ -144,7 +144,20 @@ def create_app(sessions: sessionmaker | None = None,
         base = {"submission_id": s.id, "assignment_id": s.assignment_id, "student_id": s.student_id,
                 "submitted_at": s.submitted_at, "status": s.status, "error": s.error,
                 "page_count": s.page_count, "engine": s.engine, "mode": s.mode}
-        return SubmissionDetail(**base, regions=s.regions or []) if detail else SubmissionOut(**base)
+        if not detail:
+            return SubmissionOut(**base)
+        return SubmissionDetail(**base, regions=s.regions or [], page_sizes=page_sizes(s))
+
+    def page_sizes(s: db.Submission) -> list[tuple[int, int]]:
+        """Pixel size of each stored page (reads only the PNG header)."""
+        sizes = []
+        for n in range(1, s.page_count + 1):
+            path = submission_dir(s.id) / "pages" / f"p{n}.png"
+            if not path.exists():
+                return []
+            with Image.open(path) as im:
+                sizes.append(im.size)
+        return sizes
 
     def to_record(g: db.Grade, sub: db.Submission, scheme: list[dict]) -> QuestionGradeRecord:
         topics = next((q.get("topics", []) for q in scheme if q["question_id"] == g.question_id), [])

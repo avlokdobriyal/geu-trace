@@ -78,6 +78,10 @@ class SubmissionDetail(SubmissionOut):
     """Teacher view: where each answer was found, for drawing boxes on the page images."""
 
     regions: list[Region] = Field(default_factory=list)
+    # Width and height in pixels of each stored page, in page order. Region boxes are in these pixels.
+    # Clients must scale boxes with these, not with the size an image library reports after loading:
+    # expo-image on Android downsamples large pages and reports the smaller size.
+    page_sizes: list[tuple[int, int]] = Field(default_factory=list)
 
 
 class GradeStatus(StrEnum):

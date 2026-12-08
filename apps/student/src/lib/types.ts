@@ -64,6 +64,8 @@ export interface Submission {
   engine: string | null;
   mode: string | null;
   regions?: Region[];
+  /** [width, height] in pixels of each stored page; region boxes are in these pixels. */
+  page_sizes?: [number, number][];
 }
 
 export interface SubmissionSummary extends Submission {

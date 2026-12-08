@@ -90,6 +90,10 @@ def test_hard_gate_and_override_logging(env):
 
     detail = client.get(f"/submissions/{sid}", headers=FAC).json()
     assert {r["question_id"] for r in detail["regions"]} == {"Q1", "Q2"}
+    # boxes are in stored-page pixels, so the teacher view gets the real page size to scale them
+    from PIL import Image
+    with Image.open(tmp / "submissions" / sid / "pages" / "p1.png") as im:
+        assert detail["page_sizes"] == [list(im.size)]
 
     engine_q1 = next(q for q in queue if q["grade"]["question_id"] == "Q1")["grade"]["marks"]
     teacher_q1 = 0.0 if engine_q1 > 0 else 1.0
