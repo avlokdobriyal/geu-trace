@@ -1,42 +1,50 @@
-# Student app (React Native + Expo, Android first) — owner: Yug
+# GEU Trace app (React Native + Expo)
 
-Generated with `create-expo-app` (Expo SDK 58, React Native 0.88, file-based routing in
-`src/app`). The starter screens are still the Expo template; replace them with ours below.
-Already added: `expo-sqlite` (offline cache), `expo-secure-store` (Android Keystore for the ERP
-password), `expo-document-picker` (pick the scanned PDF).
+One app for both sides: students (ERP records, attendance what-ifs, Ask, assignments) and teachers
+(assignments, review queue, review page with answer boxes). Expo SDK 58, React Native 0.88,
+file-based routing with expo-router. Android is built today; iOS uses the same code and the same app
+ID (`com.geutrace.app`) but has not been tested on a device yet.
 
-## Run it (Fedora 44)
+See the [project README](../../README.md) for what the app does and how it fits with the backend.
+
+## Run it
 
 ```bash
 npm install
 npx expo start
 ```
 
-Open in **Expo Go** on an Android phone on the same Wi-Fi. firewalld blocks Metro's port by default:
-either `npx expo start --tunnel`, or `sudo firewall-cmd --add-port=8081/tcp` for this session.
-USB debugging needs `sudo dnf install android-tools` (adb). An emulator needs Android Studio
-(Flatpak or the JetBrains Toolbox), which isn't installed yet.
+On Fedora, firewalld blocks Metro's port 8081: use `npx expo start --tunnel`, or open the port for the
+session with `sudo firewall-cmd --add-port=8081/tcp`. For a USB phone you need adb
+(`sudo dnf install android-tools`).
 
-Known: `npx tsc --noEmit` reports one type error inside the template's web-only
-`src/components/app-tabs.web.tsx`. It goes away when the starter tabs are replaced.
+Release APK, backend address and day-to-day development: [docs/ANDROID-BUILD.md](../../docs/ANDROID-BUILD.md).
 
-## Rules this app must keep
-- **ERP login runs on the phone.** Password lives only in `expo-secure-store`. The backend never
-  receives the ERP password or session cookie, only normalised records.
-- **Offline-first.** Fetch → `expo-sqlite` → every screen renders from the local copy.
-- **Refresh:** per-type TTLs (attendance ~daily, notices often, marks rarely, ID card ~never) +
-  a manual global refresh that runs in parallel, shows status per section, and **never clears
-  cached data before new data lands**. Show "last synced" per section.
-- **Every fact shows its receipt:** source + sync time under each number.
-- ERP endpoint paths come from remote config, not hard-coded. See `docs/ERP-INTEGRATION.md`.
+Checks:
 
-## Screens (first pass)
-1. Login (ERP username, password, CAPTCHA auto-read with manual fallback)
-2. Home: attendance per subject with "attend N / can skip N" (from `POST /attendance/outlook`, port 8002)
-3. Marks · Notices · Admit card + ID card (offline)
-4. Ask (agent chat, cited answers)
-5. Assignments: list for my section → upload one scanned PDF → status
-6. My grades + weak topics (approved grades only, `GET /students/me/grades`)
-7. Community (Mess/Canteen, PG/Housing, Lost & Found; report button) — lowest priority
+```bash
+npx tsc --noEmit
+npx expo lint
+```
 
-Design reference: `~/major-project/trace-home-mockup.html`.
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `src/app/login.tsx` | ERP login: ID, password, CAPTCHA, optional saved login |
+| `src/app/student/` | Student tabs (home, attendance, academics, assignments, fees) and screens (Ask, exams, results, timetable, notices, grades, profile) |
+| `src/app/teacher/` | Teacher tabs (assignments, review, you), new assignment, assignment detail, review page |
+| `src/components/` | UI kit (`ui.tsx`), page view with answer boxes, grade card, attendance meter, charts |
+| `src/lib/erp/` | ERP client, normaliser, SQLite cache, store, sample data, Q&A context |
+| `src/lib/api.ts` | Calls to the GEU Trace backend |
+| `src/constants/theme.ts` | Colours, type and spacing (see [docs/DESIGN.md](../../docs/DESIGN.md)) |
+
+## Rules this app keeps
+
+- **ERP login runs on the phone.** The password goes only to the ERP. A saved login lives in the
+  phone's keystore (`expo-secure-store`) behind the fingerprint or screen lock. The backend never
+  receives the password or the ERP session, only normalised records.
+- **Offline first.** Fetch, save to `expo-sqlite`, render from the saved copy. A failed refresh never
+  clears cached data, and each section shows when it was last synced.
+- **Every fact shows its source.** Numbers come with the record and sync time behind them.
+- **Students see approved grades only.**

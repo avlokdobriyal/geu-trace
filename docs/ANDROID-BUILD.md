@@ -19,11 +19,11 @@ by hand; change `app.json` or a config plugin and run prebuild again (`--clean` 
 
 ## Toolchain on the dev laptop (Fedora 44)
 - Android SDK: `~/Android/Sdk` (build-tools 36, platform android-37, platform-tools)
-- Java: Android Studio's bundled JBR, `~/Downloads/android-studio/jbr`
-- `android/local.properties` contains `sdk.dir=/home/avlokdobriyal/Android/Sdk` (generated, gitignored)
+- Java: Android Studio's bundled JBR (`<android-studio>/jbr`)
+- `android/local.properties` contains `sdk.dir=<home>/Android/Sdk` (generated, gitignored)
 
 ```bash
-export JAVA_HOME=~/Downloads/android-studio/jbr
+export JAVA_HOME=<android-studio>/jbr
 export ANDROID_HOME=~/Android/Sdk
 ```
 

@@ -30,3 +30,10 @@ scripts-corpus/
 .vscode/
 .idea/
 .DS_Store
+
+# Local-only: assistant guides, dev tooling and private planning notes
+CLAUDE.md
+AGENTS.md
+.claude/
+docs/PROJECT-HISTORY-AND-PLAN.md
+.ua/
