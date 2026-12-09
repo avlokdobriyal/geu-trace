@@ -4,7 +4,7 @@ import { View, type ViewStyle } from 'react-native';
 
 import { SampleTag, SessionExpired, ago } from '@/components/erp-ui';
 import { IdCard } from '@/components/id-card';
-import { Bar, Card, List, Press, Row, Screen, Section, Skeleton, T, TextLink, useLoad } from '@/components/ui';
+import { Bar, Button, Card, List, Press, Row, Screen, Section, Skeleton, T, TextLink, useLoad } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -12,6 +12,7 @@ import { classesCanSkip, classesNeeded, meetsRule } from '@/lib/attendance';
 import { SOURCE_LABEL, useErpData, type Source } from '@/lib/erp/store';
 import { capital, daysUntil, examAhead, inDays, shortDay } from '@/lib/format';
 import { rupees } from '@/lib/money';
+import { useSession } from '@/lib/session';
 
 const pct1 = (a: number, t: number) => `${(Math.floor((a * 1000) / t) / 10).toFixed(1)}%`;
 
@@ -36,6 +37,7 @@ function Tile({ label, value, sub, color, onPress, children, style }: {
 export default function Home() {
   const t = useTheme();
   const { snapshot: s, syncing, errors, refresh } = useErpData();
+  const session = useSession();
   const p = s.profile;
 
   const work = useLoad(async () => {
@@ -68,7 +70,16 @@ export default function Home() {
 
       <SessionExpired />
 
-      {p ? <IdCard profile={p} onPress={() => router.push('/student/profile')} /> : <Skeleton height={190} radius={18} />}
+      {p ? <IdCard profile={p} onPress={() => router.push('/student/profile')} />
+        : !session.mode ? (
+          // Test accounts have no ERP profile, so there is no ID card leading to Profile: sign out here.
+          <Card style={{ gap: Spacing.two }}>
+            <T kind="label">Signed in as {session.user?.name ?? 'a test account'}</T>
+            <T kind="caption">Test account: no ERP records.</T>
+            <Button title="Sign out" kind="secondary"
+              onPress={async () => { await session.signOut(); router.replace('/'); }} />
+          </Card>
+        ) : <Skeleton height={190} radius={18} />}
 
       <Press onPress={() => router.push('/student/ask')} accessibilityLabel="Ask a question"
         style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three, height: 52, borderRadius: 26,
